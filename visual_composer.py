@@ -37,6 +37,8 @@ class Scene:
     start: float = 0.0
     end: float = 0.0
     purpose: str = "explain" # "hook", "explain", "emphasize_stat", "context", "cta"
+    visual_intent: str = "identify_entity" # "identify_entity", "show_person", "show_document", "show_number", "show_chart", "show_event", "show_source", "emphasize_claim", "no_visual_needed"
+    entities: List[str] = field(default_factory=list)
     text: str = ""
     visuals: List[VisualElement] = field(default_factory=list)
 
@@ -61,6 +63,8 @@ class VisualStoryboard:
                     "start": s.start,
                     "end": s.end,
                     "purpose": s.purpose,
+                    "visual_intent": s.visual_intent,
+                    "entities": s.entities,
                     "text": s.text,
                     "visuals": [asdict(v) for v in s.visuals]
                 }
@@ -190,11 +194,16 @@ def align_scenes_with_words(scenes_data: list[dict], word_segments: list[dict], 
                 layer=v_raw.get("layer", 3)
             ))
 
+        visual_intent = s_raw.get("visual_intent", "identify_entity")
+        entities = s_raw.get("entities", [])
+
         aligned_scenes.append(Scene(
             scene=i + 1,
             start=round(start_time, 2),
             end=round(end_time, 2),
             purpose=purpose,
+            visual_intent=visual_intent,
+            entities=entities,
             text=s_text,
             visuals=visual_elements
         ))

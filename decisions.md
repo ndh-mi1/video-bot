@@ -106,22 +106,18 @@
   - `setup_scheduler.bat` & `remove_scheduler.bat` tiện lợi cho người dùng Windows không chuyên terminal.
 - **Unit Test Suite:** Triển khai 6 unit tests tại `tests/test_scheduler.py` (nâng tổng số test cases của dự án lên 28 tests pass 100%).
 
-## 2026-08-15 — Phase C (Editorial Visual Composition Engine — Image/B-roll Core Capability)
+## 2026-08-15 — Phase C (Smart Visual Sourcing & Article Evidence Engine)
 
-- **Image / B-roll là Primary Capability:** Nâng cấp vị thế của Image/B-roll lên hàng thành phần cốt lõi ngang hàng với Hook/Title và Stat Emphasis. Video không chỉ đơn thuần là Background + Subtitle mà chuyển hóa thành Visual Storytelling.
-- **Visual Storyboard Schema (`visual_composer.py`):**
-  - Hỗ trợ phân cảnh `Scene` (`start`, `end`, `purpose`: `hook`, `explain`, `emphasize_stat`, `context`, `cta`).
-  - Hỗ trợ `VisualElement` phong phú (`image`, `screenshot`, `logo`, `illustration`, `stat`, `badge`, `hook_card`, `progress_bar`, `watermark`).
-- **Image Asset Management & 3-Tier Cache (`asset_manager.py`):**
-  - Tầng 1: Curated Local Assets (`assets/images/`).
-  - Tầng 2: Cache thông minh không tải lại (`data/image_cache/` + `data/asset_index.json`).
-  - Tầng 3: Tự động trích xuất ảnh minh họa từ bài báo gốc RSS / OG Image.
-  - Zero Forced Images: Nếu không tìm thấy ảnh có giá trị biên tập, trả về `None` (chạy layout sạch Background + Subtitle).
-- **FFmpeg Image Compositor (`render_storyboard_video`):**
-  - Tự động scale card hình ảnh (rộng ~760px, viền trắng nổi bật bo góc, hiệu ứng fade in/out 0.25s).
-  - Định vị trong Safe Zone (`Y: 300 ➔ 1350`), bảo đảm 100% không che lấp Hook (3s đầu) và Subtitle (đáy màn hình).
-- **Zero-Token Testing Utility (`render_sample.py`):** Hỗ trợ render kiểm thử kịch bản mẫu chứa đầy đủ Image/B-roll và Stat Cards mà không tiêu tốn API token.
-- **Unit Test Suite:** Bổ sung `tests/test_asset_manager.py` (nâng tổng số test cases của toàn bộ dự án lên **36 unit tests pass 100%**).
+- **Article Asset Extraction (`asset_extractor.py`):** Cào toàn diện HTML của bài báo nguồn, trích xuất tất cả ứng viên ảnh (`og:image`, `twitter:image`, hero image, `<figure>` kèm `<figcaption>`, `<img>` kèm `alt`/`caption`, thứ tự vị trí `position_in_article`).
+- **Targeted Screenshot Snippet Engine (`screenshot_engine.py`):** Tự động sinh thẻ bằng chứng báo chí (Editorial Snippet Evidence Card) sắc nét bằng Pillow, đóng khung trích dẫn số liệu/văn bản chính thức kèm Header thương hiệu báo chí (`📰 NGUỒN: BÁO VNEXPRESS`).
+- **Multi-Signal Semantic Scoring (`asset_manager.py`):**
+  - Chấm điểm từng ứng viên ảnh dựa trên 6 tiêu chí: Semantic Keyword Overlap (35%), Entity Match (30%), Visual Intent Fit (10%), Evidence Value (10%), Position (5%), Visual Quality (10%).
+  - Lọc bỏ stopword và từ ngữ rác trong caption (`hình ảnh`, `minh họa`, `tư liệu`).
+  - Ngưỡng tuyển chọn $\ge 0.65$: Chỉ chèn ảnh khi thực sự liên quan đến nội dung đang nói.
+- **Scene Visual Intent Taxonomy:** Phân loại 9 intent thị giác (`identify_entity`, `show_person`, `show_document`, `show_number`, `show_chart`, `show_event`, `show_source`, `emphasize_claim`, `no_visual_needed`).
+- **Review Studio Provenance Transparency:** Web Studio hiển thị chi tiết nguồn gốc ảnh, lý do chọn, độ khớp (%), và link gốc trong tab Fact-Checking.
+- **Unit Test Suite:** Mở rộng lên **40 unit tests pass 100%** (`tests/test_asset_extractor.py`, `tests/test_screenshot_engine.py`, `tests/test_asset_manager.py`, `tests/test_visual_composer.py`).
+
 
 
 

@@ -761,3 +761,86 @@ body {
 }
 .gen-card h3 { font-size: 15px; font-weight: 700; color: var(--text-primary); }
 .gen-card p { font-size: 12px; color: var(--text-secondary); line-height: 1.4; }
+
+/* Visual Storyboard Breakdown Styles */
+.visual-scenes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.scene-item {
+  background: rgba(15, 23, 42, 0.6);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+}
+.scene-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.scene-num {
+  font-weight: 700;
+  font-size: 12px;
+  color: var(--color-primary);
+}
+.scene-timing {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+.scene-purpose {
+  font-size: 10px;
+  text-transform: uppercase;
+  margin-left: auto;
+}
+.scene-text {
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-style: italic;
+  margin-bottom: 8px;
+  line-height: 1.4;
+}
+.scene-visuals {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.visual-card-item {
+  background: #1e293b;
+  border-left: 3px solid var(--color-primary);
+  border-radius: 4px;
+  padding: 8px 10px;
+}
+.visual-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+.visual-timing {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+.visual-prov {
+  font-size: 11px;
+  color: var(--text-secondary);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.prov-source a {
+  color: var(--color-primary);
+  text-decoration: none;
+}
+.prov-caption {
+  color: #94a3b8;
+}
+.prov-score {
+  font-size: 10px;
+  color: #38bdf8;
+}
+.no-visual {
+  font-size: 11px;
+  color: var(--text-muted);
+}

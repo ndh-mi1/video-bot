@@ -178,6 +178,61 @@ function selectItem(item) {
   document.getElementById('scriptBody').textContent = item.body || 'Không có body';
   document.getElementById('scriptEnding').textContent = item.ending || 'Không có ending';
 
+  // Update Visual Storyboard Breakdown
+  const visualSection = document.getElementById('visualBreakdownSection');
+  const visualList = document.getElementById('visualScenesList');
+  const storyboard = item.visual_storyboard;
+
+  if (storyboard && storyboard.scenes && storyboard.scenes.length > 0) {
+    visualSection.style.display = 'block';
+    visualList.innerHTML = storyboard.scenes.map(s => {
+      const visualsHtml = (s.visuals || []).map(v => {
+        const prov = (v.style && v.style.provenance) ? v.style.provenance : null;
+        let typeBadge = `<span class="badge ${v.type}">${v.type}</span>`;
+        let provDetails = '';
+
+        if (prov) {
+          const scorePercent = Math.round((prov.score || 0.8) * 100);
+          typeBadge = `<span class="badge ${prov.source_type || v.type}">${prov.source_type === 'article_image' ? '📸 Ảnh bài báo' : (prov.source_type === 'article_screenshot' ? '📰 Ảnh chụp bài báo' : '📁 Tư liệu')}</span>`;
+          provDetails = `
+            <div class="visual-prov">
+              <div class="prov-source"><strong>Nguồn:</strong> ${prov.source_name || 'Báo chí'} ${prov.source_url ? `<a href="${prov.source_url}" target="_blank">🔗 Mở link</a>` : ''}</div>
+              ${prov.caption ? `<div class="prov-caption"><em>"${prov.caption}"</em></div>` : ''}
+              <div class="prov-score">🎯 Độ khớp: <strong>${scorePercent}%</strong> • Intent: <code>${prov.intent || s.visual_intent || 'evidence'}</code></div>
+            </div>
+          `;
+        } else if (v.value) {
+          typeBadge = `<span class="badge stat">🎯 Số liệu: ${v.value}</span>`;
+        }
+
+        return `
+          <div class="visual-card-item">
+            <div class="visual-header">
+              ${typeBadge}
+              <span class="visual-timing">${v.start}s ➔ ${v.end}s</span>
+            </div>
+            ${provDetails}
+          </div>
+        `;
+      }).join('');
+
+      return `
+        <div class="scene-item">
+          <div class="scene-header">
+            <span class="scene-num">Scene ${s.scene}</span>
+            <span class="scene-timing">${s.start}s – ${s.end}s</span>
+            <span class="scene-purpose pill">${s.purpose || 'explain'}</span>
+          </div>
+          <p class="scene-text">"${s.text}"</p>
+          <div class="scene-visuals">${visualsHtml || '<span class="no-visual">Chế độ hiển thị: Background + Subtitle Karaoke (No Visual)</span>'}</div>
+        </div>
+      `;
+    }).join('');
+  } else {
+    visualSection.style.display = 'none';
+    visualList.innerHTML = '';
+  }
+
   // Update Asset Links
   document.getElementById('linkRawVideo').href = `/media/${item.status}/${item.id}/video.mp4`;
   document.getElementById('linkRawScript').href = `/media/${item.status}/${item.id}/script.json`;

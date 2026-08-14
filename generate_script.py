@@ -121,9 +121,11 @@ QUY CHUẨN CẤU TRÚC KỊCH BẢN & VISUAL STORYBOARD:
 - Body (20-30 giây): Diễn giải 2-3 ý chính rõ ràng, chia thành các phân cảnh (scenes).
 - Ending (3-5 giây): Câu kêu gọi tương tác đa dạng (thả tim, chia sẻ cho bạn bè, theo dõi tin tiếp theo).
 - Tổng số từ toàn kịch bản (full_script) từ 80 đến 130 từ.
-- Phân cảnh (scenes): Với mỗi câu trong kịch bản, xác định mục đích biên tập (purpose: 'hook', 'explain', 'emphasize_stat', 'context', 'cta').
-  * Nếu câu có giá trị hình ảnh cao (nhắc tới trường học, chân dung nhân vật, đề thi, số liệu), hãy gợi ý 'visuals' chứa 'type' ('image' hoặc 'stat') và 'asset_query' (từ khóa cụ thể để tìm ảnh) hoặc 'value' (cho số liệu).
-  * Nếu câu chỉ mang tính chuyển ý hoặc giá trị hình ảnh thấp, để mảng 'visuals': [] rỗng (KHÔNG ép chèn ảnh bừa bãi).
+- Phân cảnh (scenes): Với mỗi câu trong kịch bản, hãy chỉ định:
+  * 'purpose': ('hook', 'explain', 'emphasize_stat', 'context', 'cta')
+  * 'visual_intent': ('identify_entity', 'show_person', 'show_document', 'show_number', 'show_chart', 'show_event', 'show_source', 'emphasize_claim', 'no_visual_needed')
+  * 'entities': danh sách thực thể chính trong câu (ví dụ: ["Đại học Y Hà Nội", "Bảo Minh", "28,63 điểm"])
+  * 'visuals': danh sách phần tử hình ảnh cần tìm. Nếu câu có giá trị trực quan cao, gợi ý 'type': 'image'/'stat' và 'asset_query' (từ khóa cụ thể). Nếu là chuyển ý hoặc không cần ảnh, để mảng 'visuals': [] rỗng (KHÔNG ép chèn ảnh bừa bãi).
 
 YÊU CẦU ĐẦU RA:
 Trả về DUY NHẤT một JSON hợp lệ (không kèm văn bản giải thích ngoài JSON) với cấu trúc sau:
@@ -137,18 +139,22 @@ Trả về DUY NHẤT một JSON hợp lệ (không kèm văn bản giải thíc
       "scene": 1,
       "text": "câu hook...",
       "purpose": "hook",
+      "visual_intent": "no_visual_needed",
+      "entities": [],
       "visuals": []
     }},
     {{
       "scene": 2,
       "text": "câu thân bài nhắc đến trường hoặc nhân vật...",
       "purpose": "explain",
+      "visual_intent": "identify_entity",
+      "entities": ["Đại học Y Hà Nội"],
       "visuals": [
         {{
           "type": "image",
-          "asset_query": "tên đối tượng/trường cần ảnh minh họa",
-          "position": "center_right",
-          "scale": 0.70
+          "asset_query": "Đại học Y Hà Nội",
+          "position": "center",
+          "scale": 0.72
         }}
       ]
     }},
@@ -156,6 +162,8 @@ Trả về DUY NHẤT một JSON hợp lệ (không kèm văn bản giải thíc
       "scene": 3,
       "text": "câu thân bài có số liệu...",
       "purpose": "emphasize_stat",
+      "visual_intent": "show_number",
+      "entities": ["28,63 điểm"],
       "visuals": [
         {{
           "type": "stat",
@@ -167,6 +175,8 @@ Trả về DUY NHẤT một JSON hợp lệ (không kèm văn bản giải thíc
       "scene": 4,
       "text": "câu kết thúc...",
       "purpose": "cta",
+      "visual_intent": "no_visual_needed",
+      "entities": [],
       "visuals": []
     }}
   ]
