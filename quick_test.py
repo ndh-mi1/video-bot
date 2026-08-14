@@ -1,0 +1,232 @@
+import os
+import sys
+import subprocess
+import asyncio
+import edge_tts
+import whisper
+import difflib
+import json
+
+sys.stdout.reconfigure(encoding='utf-8')
+
+SCRIPT_FILE = os.path.join("data", "current_script.json")
+
+DEFAULT_TEXT = "Chào các bạn! Hôm nay chúng ta có tin tức giáo dục mới nhất. Bộ Giáo dục vừa công bố cấu trúc đề thi tốt nghiệp THPT năm nay với nhiều thay đổi. Các môn tự nhiên sẽ tập trung vào vận dụng thực tiễn thay vì học thuộc lòng."
+BACKGROUND_VIDEO = "test_background.mp4"
+
+VOICES = [
+    {"name": "nam", "voice": "vi-VN-NamMinhNeural", "rate": "+12%"},
+    {"name": "nu", "voice": "vi-VN-HoaiMyNeural", "rate": "+12%"}
+]
+
+async def generate_tts(text, voice_id, rate, output_file):
+    print(f"Generating TTS for {voice_id}...")
+    for attempt in range(3):
+        try:
+            communicate = edge_tts.Communicate(text, voice_id, rate=rate)
+            await communicate.save(output_file)
+            print(f"Saved audio to {output_file}")
+            await asyncio.sleep(1)
+            return
+        except Exception as e:
+            print(f"Attempt {attempt+1} failed: {e}")
+            await asyncio.sleep(2)
+    raise Exception(f"Failed to generate TTS for {voice_id}")
+
+def align_script_with_whisper(original_script: str, whisper_words: list[dict]) -> list[dict]:
+    original_words = original_script.split()
+    whisper_texts = [w["word"].strip() for w in whisper_words]
+
+    matcher = difflib.SequenceMatcher(None, whisper_texts, original_words)
+    
+    aligned = []
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        orig_slice = original_words[j1:j2]
+        whisper_slice = whisper_words[i1:i2]
+
+        if tag == "equal" or (tag == "replace" and len(orig_slice) == len(whisper_slice)):
+            for orig_word, w_word in zip(orig_slice, whisper_slice):
+                aligned.append({
+                    "text": orig_word,
+                    "start": w_word["start"],
+                    "end": w_word["end"],
+                })
+        else:
+            if whisper_slice and orig_slice:
+                seg_start = whisper_slice[0]["start"]
+                seg_end = whisper_slice[-1]["end"]
+                duration = seg_end - seg_start
+                step = duration / len(orig_slice)
+                for idx, orig_word in enumerate(orig_slice):
+                    aligned.append({
+                        "text": orig_word,
+                        "start": seg_start + idx * step,
+                        "end": seg_start + (idx + 1) * step,
+                    })
+
+    return aligned
+
+def generate_segments(audio_path: str, original_script: str, model_size: str = "base") -> list[dict]:
+    print(f"Loading Whisper model '{model_size}'...")
+    model = whisper.load_model(model_size)
+    print(f"Transcribing {audio_path}...")
+    result = model.transcribe(audio_path, language="vi", word_timestamps=True)
+    
+    whisper_words = []
+    for seg in result["segments"]:
+        for w in seg.get("words", []):
+            whisper_words.append(w)
+            
+    aligned_words = align_script_with_whisper(original_script, whisper_words)
+    
+    final_segments = []
+    current_chunk = []
+    chunk_start = 0
+    
+    for w in aligned_words:
+        if not current_chunk:
+            chunk_start = w["start"]
+            
+        current_chunk.append(w)
+        if len(current_chunk) >= 5: # Max 5 words per line
+            final_segments.append({
+                "start": chunk_start,
+                "end": w["end"],
+                "text": " ".join([x["text"] for x in current_chunk])
+            })
+            current_chunk = []
+            
+    if current_chunk:
+        final_segments.append({
+            "start": chunk_start,
+            "end": current_chunk[-1]["end"],
+            "text": " ".join([x["text"] for x in current_chunk])
+        })
+        
+    return final_segments
+
+def format_time_ass(seconds: float) -> str:
+    h = int(seconds // 3600)
+    m = int((seconds % 3600) // 60)
+    s = seconds % 60
+    return f"{h}:{m:02d}:{s:05.2f}"
+
+def write_ass(segments: list[dict], output_path: str):
+    print(f"Writing ASS subtitles to {output_path}...")
+    ass_header = """[Script Info]
+Title: MVP Subtitles
+ScriptType: v4.00+
+PlayResX: 1080
+PlayResY: 1920
+WrapStyle: 1
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Default,VT323,100,&H00FFFFE0,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,8,0,2,20,20,250,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+"""
+    with open(output_path, "w", encoding="utf-8") as f:
+        f.write(ass_header)
+        for seg in segments:
+            start_str = format_time_ass(seg["start"])
+            end_str = format_time_ass(seg["end"])
+            text = seg["text"].replace("\n", " ")
+            f.write(f"Dialogue: 0,{start_str},{end_str},Default,,0,0,0,,{text}\n")
+
+def get_duration(filename):
+    cmd = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", filename]
+    out = subprocess.check_output(cmd).decode("utf-8").strip()
+    return float(out)
+
+def create_seamless_loop(input_file, output_file, fade_duration=1.0):
+    print(f"Creating seamless loop from {input_file} to {output_file}...")
+    duration = get_duration(input_file)
+    mid = duration / 2.0
+    offset = mid - fade_duration
+    
+    vf = (
+        f"[0:v]trim=start={mid}:end={duration},setpts=PTS-STARTPTS[v1]; "
+        f"[0:v]trim=start=0:end={mid},setpts=PTS-STARTPTS[v2]; "
+        f"[v1][v2]xfade=transition=fade:duration={fade_duration}:offset={offset}[vout]"
+    )
+    
+    cmd = [
+        "ffmpeg", "-y",
+        "-i", input_file,
+        "-filter_complex", vf,
+        "-map", "[vout]",
+        "-an",
+        "-c:v", "libx264",
+        "-pix_fmt", "yuv420p",
+        output_file
+    ]
+    subprocess.run(cmd, check=True)
+
+def render_video(audio_input, video_output, ass_file, bg_file):
+    print(f"Rendering video {video_output}...")
+    safe_ass_file = ass_file.replace("\\", "/")
+    
+    vf_arg = f"scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,subtitles={safe_ass_file}:fontsdir=."
+    
+    is_image = bg_file.lower().endswith((".png", ".jpg", ".jpeg"))
+    input_args = ["-loop", "1", "-i", bg_file] if is_image else ["-stream_loop", "-1", "-i", bg_file]
+    
+    cmd = [
+        "ffmpeg", "-y",
+        *input_args,
+        "-i", audio_input,
+        "-vf", vf_arg,
+        "-c:v", "libx264",
+        "-tune", "stillimage",
+        "-c:a", "aac",
+        "-b:a", "192k",
+        "-pix_fmt", "yuv420p",
+        "-shortest",
+        video_output
+    ]
+    
+    print("FFmpeg command:", " ".join(cmd))
+    subprocess.run(cmd, check=True)
+    print(f"Saved final video to {video_output}")
+
+async def main():
+    if not os.path.exists(BACKGROUND_VIDEO):
+        print(f"Error: Lỗi! Cần cung cấp file video nền '{BACKGROUND_VIDEO}' để chạy.")
+        return
+        
+    final_bg = BACKGROUND_VIDEO
+    if BACKGROUND_VIDEO.lower().endswith(".mp4"):
+        seamless_bg = "seamless_" + BACKGROUND_VIDEO
+        if not os.path.exists(seamless_bg):
+            create_seamless_loop(BACKGROUND_VIDEO, seamless_bg)
+        final_bg = seamless_bg
+        
+    # Đọc script từ current_script.json nếu có
+    script_text = DEFAULT_TEXT
+    if os.path.exists(SCRIPT_FILE):
+        try:
+            with open(SCRIPT_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                script_text = data.get("full_script", DEFAULT_TEXT)
+                print(f"\n📖 Đã tải kịch bản AI từ {SCRIPT_FILE}:")
+                print(f"   \"{script_text[:60]}...\"")
+        except Exception as e:
+            print(f"Không thể đọc {SCRIPT_FILE}: {e}")
+
+    for v in VOICES:
+        audio_file = f"test_voice_{v['name']}.mp3"
+        ass_file = f"subtitle_{v['name']}.ass"
+        video_file = f"output_test_{v['name']}_sub.mp4"
+        
+        # Luôn tạo audio mới theo kịch bản hiện tại
+        await generate_tts(script_text, v['voice'], v['rate'], audio_file)
+            
+        segments = generate_segments(audio_file, original_script=script_text, model_size="base")
+        
+        write_ass(segments, ass_file)
+        render_video(audio_file, video_file, ass_file, final_bg)
+
+if __name__ == "__main__":
+    asyncio.run(main())
