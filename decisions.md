@@ -106,19 +106,23 @@
   - `setup_scheduler.bat` & `remove_scheduler.bat` tiện lợi cho người dùng Windows không chuyên terminal.
 - **Unit Test Suite:** Triển khai 6 unit tests tại `tests/test_scheduler.py` (nâng tổng số test cases của dự án lên 28 tests pass 100%).
 
-## 2026-08-14 — Phase C (Dynamic Visual Composition Engine)
+## 2026-08-15 — Phase C (Editorial Visual Composition Engine — Image/B-roll Core Capability)
 
-- **Module Visual Composer (`visual_composer.py`):** Tách bạch hoàn toàn logic bố cục hình ảnh thành Schema-driven engine (`VisualElement`, `VisualPlan`, `generate_visual_plan`, `build_composed_ass`).
-- **6-Layer Z-Index Composition:**
-  - Layer 0: Seamless Video Background Loop (1080x1920 30fps).
-  - Layer 1: Subtitle Karaoke Highlight (cụm 3-4 từ, nhảy màu từ đang đọc).
-  - Layer 3: Dynamic Stat Callout Box (tự động phát hiện số liệu/điểm số trong bài, bật Card nổi bật ở giữa màn hình bằng hiệu ứng Pop-in Zoom `\fscx120` và fade).
-  - Layer 4: Top Category Badge (`🔴 BẢN TIN GIÁO DỤC` tại Y=140) & Bottom Progress Bar (chạy mượt theo timecode từ trái sang phải tại Y=1890).
-  - Layer 6: Channel Watermark (`@GiaoDuc24h` mờ ở góc dưới Y=1830).
-- **Collision Detection:** Tự động phát hiện và delay các Dynamic Stat Card sau `hook_end_time` (~3.5s) để không bao giờ bị đè chữ lên Hook 3s đầu.
-- **Zero Overhead ASS Engine:** Toàn bộ Header, Progress Bar, Watermark, Hook và Stat Box được biên dịch trực tiếp vào định dạng ASS Substation Alpha Vector, giúp FFmpeg render ở tốc độ tối đa mà không tốn tài nguyên.
-- **Traceability:** Tự động ghi file `visual_plan.json` vào gói output cùng với `script.json` và `subtitle.ass`.
-- **Unit Test Suite:** Triển khai 4 unit tests tại `tests/test_visual_composer.py` (nâng tổng số test cases của dự án lên 32 tests pass 100%).
+- **Image / B-roll là Primary Capability:** Nâng cấp vị thế của Image/B-roll lên hàng thành phần cốt lõi ngang hàng với Hook/Title và Stat Emphasis. Video không chỉ đơn thuần là Background + Subtitle mà chuyển hóa thành Visual Storytelling.
+- **Visual Storyboard Schema (`visual_composer.py`):**
+  - Hỗ trợ phân cảnh `Scene` (`start`, `end`, `purpose`: `hook`, `explain`, `emphasize_stat`, `context`, `cta`).
+  - Hỗ trợ `VisualElement` phong phú (`image`, `screenshot`, `logo`, `illustration`, `stat`, `badge`, `hook_card`, `progress_bar`, `watermark`).
+- **Image Asset Management & 3-Tier Cache (`asset_manager.py`):**
+  - Tầng 1: Curated Local Assets (`assets/images/`).
+  - Tầng 2: Cache thông minh không tải lại (`data/image_cache/` + `data/asset_index.json`).
+  - Tầng 3: Tự động trích xuất ảnh minh họa từ bài báo gốc RSS / OG Image.
+  - Zero Forced Images: Nếu không tìm thấy ảnh có giá trị biên tập, trả về `None` (chạy layout sạch Background + Subtitle).
+- **FFmpeg Image Compositor (`render_storyboard_video`):**
+  - Tự động scale card hình ảnh (rộng ~760px, viền trắng nổi bật bo góc, hiệu ứng fade in/out 0.25s).
+  - Định vị trong Safe Zone (`Y: 300 ➔ 1350`), bảo đảm 100% không che lấp Hook (3s đầu) và Subtitle (đáy màn hình).
+- **Zero-Token Testing Utility (`render_sample.py`):** Hỗ trợ render kiểm thử kịch bản mẫu chứa đầy đủ Image/B-roll và Stat Cards mà không tiêu tốn API token.
+- **Unit Test Suite:** Bổ sung `tests/test_asset_manager.py` (nâng tổng số test cases của toàn bộ dự án lên **36 unit tests pass 100%**).
+
 
 
 

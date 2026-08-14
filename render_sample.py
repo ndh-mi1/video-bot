@@ -13,15 +13,19 @@ from quick_test import (
     generate_tts,
     generate_segments,
     mix_audio,
-    render_video,
     get_duration,
     create_seamless_loop,
     DEFAULT_MUSIC,
     BACKGROUND_VIDEO
 )
-from visual_composer import generate_visual_plan, build_composed_ass
+from visual_composer import (
+    generate_visual_storyboard,
+    build_composed_ass,
+    render_storyboard_video
+)
+from asset_manager import resolve_storyboard_assets
 
-# Kịch bản mẫu phong phú đầy đủ Hook, số liệu thống kê (để kích hoạt Stat Card), Body và CTA
+# Kịch bản mẫu phong phú đầy đủ Hook, phân cảnh Scenes, hình ảnh minh họa Image/B-roll, Stat Card và CTA
 SAMPLE_SCRIPTS = {
     "y_hanoi": {
         "candidate_id": "sample_y_hanoi_2863",
@@ -32,7 +36,47 @@ SAMPLE_SCRIPTS = {
         "hook": "Học ít nhưng vẫn đỗ Y Hà Nội với số điểm suýt soát 29 điểm, bí quyết là gì?",
         "body": "Cặp sinh đôi Bảo Minh và Anh Minh vừa xuất sắc đạt 28,63 điểm vào ngành Răng Hàm Mặt. Có hơn 320 thí sinh cùng tham gia xét tuyển đợt này và 100% đều bất ngờ vì hai bạn chỉ tự học một tiếng mỗi tối.",
         "ending": "Bạn thấy phương pháp học này thế nào? Hãy thả tim và chia sẻ ngay cho bạn bè nhé!",
-        "category": "🔴 BẢN TIN GIÁO DỤC"
+        "category": "🔴 BẢN TIN GIÁO DỤC",
+        "scenes": [
+            {
+                "scene": 1,
+                "text": "Học ít nhưng vẫn đỗ Y Hà Nội với số điểm suýt soát 29 điểm, bí quyết là gì?",
+                "purpose": "hook",
+                "visuals": []
+            },
+            {
+                "scene": 2,
+                "text": "Cặp sinh đôi Bảo Minh và Anh Minh vừa xuất sắc đạt 28,63 điểm vào ngành Răng Hàm Mặt.",
+                "purpose": "explain",
+                "visuals": [
+                    {
+                        "type": "image",
+                        "asset_query": "Đại học Y Hà Nội",
+                        "position": "center",
+                        "scale": 0.72,
+                        "animation_in": "pop_zoom"
+                    }
+                ]
+            },
+            {
+                "scene": 3,
+                "text": "Có hơn 320 thí sinh cùng tham gia xét tuyển đợt này và 100% đều bất ngờ vì hai bạn chỉ tự học một tiếng mỗi tối.",
+                "purpose": "emphasize_stat",
+                "visuals": [
+                    {
+                        "type": "stat",
+                        "value": "28,63 ĐIỂM",
+                        "animation_in": "pop_zoom"
+                    }
+                ]
+            },
+            {
+                "scene": 4,
+                "text": "Bạn thấy phương pháp học này thế nào? Hãy thả tim và chia sẻ ngay cho bạn bè nhé!",
+                "purpose": "cta",
+                "visuals": []
+            }
+        ]
     },
     "tuyen_quang": {
         "candidate_id": "sample_tuyen_quang_320",
@@ -43,7 +87,39 @@ SAMPLE_SCRIPTS = {
         "hook": "Sự việc chưa từng có tại kỳ thi tốt nghiệp lần hai khiến nhiều học sinh vô cùng áp lực!",
         "body": "Hơn 320 thí sinh chuyên Tuyên Quang đã phải quay lại trường thi môn đầu tiên từ 6 giờ sáng. Khu vực thi được siết chặt với 9 trường đại học cùng cử cán bộ thanh tra đột xuất.",
         "ending": "Bạn nghĩ gì về kỳ thi đặc biệt này? Hãy bấm chia sẻ ngay cho mọi người cùng biết nhé!",
-        "category": "🔴 TIN NÓNG HỌC ĐƯỜNG"
+        "category": "🔴 TIN NÓNG HỌC ĐƯỜNG",
+        "scenes": [
+            {
+                "scene": 1,
+                "text": "Sự việc chưa từng có tại kỳ thi tốt nghiệp lần hai khiến nhiều học sinh vô cùng áp lực!",
+                "purpose": "hook",
+                "visuals": []
+            },
+            {
+                "scene": 2,
+                "text": "Hơn 320 thí sinh chuyên Tuyên Quang đã phải quay lại trường thi môn đầu tiên từ 6 giờ sáng.",
+                "purpose": "explain",
+                "visuals": [
+                    {
+                        "type": "stat",
+                        "value": "320 THÍ SINH",
+                        "animation_in": "pop_zoom"
+                    }
+                ]
+            },
+            {
+                "scene": 3,
+                "text": "Khu vực thi được siết chặt với 9 trường đại học cùng cử cán bộ thanh tra đột xuất.",
+                "purpose": "context",
+                "visuals": []
+            },
+            {
+                "scene": 4,
+                "text": "Bạn nghĩ gì về kỳ thi đặc biệt này? Hãy bấm chia sẻ ngay cho mọi người cùng biết nhé!",
+                "purpose": "cta",
+                "visuals": []
+            }
+        ]
     }
 }
 
@@ -90,16 +166,17 @@ async def render_sample(script_key: str = "y_hanoi", voice_type: str = "nam", to
     print("\n3. Đang căn chỉnh phụ đề bằng Whisper Base...")
     segments = generate_segments(temp_voice, original_script=script_clean, model_size="base")
 
-    # 4. Sinh Visual Plan & Biên dịch ASS (6 Layers)
-    print("\n4. Đang xây dựng Visual Composition Plan...")
-    v_plan = generate_visual_plan(
+    # 4. Sinh Visual Storyboard & Ánh xạ Asset hình ảnh
+    print("\n4. Đang xây dựng Visual Storyboard & Ánh xạ hình ảnh...")
+    storyboard = generate_visual_storyboard(
         script_data=script,
         word_segments=segments,
         duration=duration,
         channel_handle="@GiaoDuc24h",
         category_title=script.get("category", "🔴 BẢN TIN GIÁO DỤC")
     )
-    build_composed_ass(v_plan, segments, script, temp_ass)
+    resolve_storyboard_assets(storyboard, script)
+    build_composed_ass(storyboard, segments, script, temp_ass)
 
     # 5. Background Loop
     bg_video = BACKGROUND_VIDEO
@@ -107,9 +184,9 @@ async def render_sample(script_key: str = "y_hanoi", voice_type: str = "nam", to
     if not os.path.exists(seamless_bg):
         create_seamless_loop(bg_video, seamless_bg)
 
-    # 6. Render Video FFmpeg
+    # 6. Render Video FFmpeg (Bao gồm Image/B-roll overlays + Composed ASS)
     print("\n5. Đang render video hoàn chỉnh với FFmpeg...")
-    render_video(temp_voice, temp_video, temp_ass, seamless_bg, music_file=DEFAULT_MUSIC)
+    render_storyboard_video(temp_mixed, temp_ass, seamless_bg, temp_video, storyboard=storyboard)
 
     # Đích đến
     if to_review:
@@ -122,14 +199,15 @@ async def render_sample(script_key: str = "y_hanoi", voice_type: str = "nam", to
         shutil.copy(temp_voice, os.path.join(target_dir, "voice.mp3"))
         shutil.copy(temp_mixed, os.path.join(target_dir, "audio_mixed.m4a"))
         
-        # Tạo script.json
+        # Tạo script.json kèm visual_storyboard
         meta_script = {
             **script,
             "created_at": datetime.now().isoformat(),
             "review_status": "pending",
             "needs_review": True,
             "word_count": len(script_clean.split()),
-            "estimated_duration_sec": round(duration, 1)
+            "estimated_duration_sec": round(duration, 1),
+            "visual_storyboard": storyboard.to_dict()
         }
         with open(os.path.join(target_dir, "script.json"), "w", encoding="utf-8") as f:
             json.dump(meta_script, f, ensure_ascii=False, indent=2)

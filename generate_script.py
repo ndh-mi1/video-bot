@@ -99,36 +99,77 @@ def has_consecutive_overlap(text1: str, text2: str, n: int = 10) -> bool:
     return False
 
 def build_prompt(candidate: dict) -> str:
-    """Tạo prompt chặt chẽ với ràng buộc chống bịa đặt và định dạng JSON."""
+    """Tạo prompt chặt chẽ với ràng buộc chống bịa đặt và định dạng JSON kèm Visual Storyboard phân cảnh."""
     title = candidate.get("title", "")
     summary = candidate.get("summary", "")
     source = candidate.get("source", "")
 
-    prompt = f"""Bạn là một chuyên gia sáng tạo nội dung video ngắn (TikTok/Shorts) chuyên mục Tin tức Giáo dục Việt Nam.
+    prompt = f"""Bạn là một chuyên gia sáng tạo nội dung video ngắn (TikTok/Shorts) kiêm Đạo diễn Hình ảnh (Visual Director) chuyên mục Tin tức Giáo dục Việt Nam.
 
-Nhiệm vụ của bạn là viết một kịch bản video ngắn (30-45 giây) từ thông tin sau:
+Nhiệm vụ của bạn là viết kịch bản video ngắn (30-45 giây) VÀ lập kế hoạch phân cảnh hình ảnh (Visual Storyboard) từ thông tin sau:
 - TIÊU ĐỀ BÁO: {title}
 - NGUỒN TIN: {source}
 - NỘI DUNG TÓM TẮT GỐC (source_summary): {summary}
 
 QUY TẮC AN TOÀN BẮT BUỘC (FACT-CHECKING):
 1. CHỈ được dùng số liệu, tên người, tên địa danh, ngày tháng CÓ TRONG NỘI DUNG TÓM TẮT GỐC trên.
-2. TUYỆT ĐỐI KHÔNG tự thêm, phóng đại hay suy diễn bất kỳ ngữ cảnh/thông tin nào ngoài nguồn dù là chi tiết nhỏ nhất (ví dụ không tự thêm 'trên mạng', 'trên mạng xã hội' nếu bài viết gốc không nhắc tới).
-3. TUYỆT ĐỐI KHÔNG sao chép nguyên văn (>10 từ liên tiếp). Hãy diễn đạt lại bằng văn phong nói tự nhiên, gần gũi với học sinh, sinh viên.
+2. TUYỆT ĐỐI KHÔNG tự thêm, phóng đại hay suy diễn bất kỳ ngữ cảnh/thông tin nào ngoài nguồn dù là chi tiết nhỏ nhất.
+3. TUYỆT ĐỐI KHÔNG sao chép nguyên văn (>10 từ liên tiếp). Diễn đạt lại bằng văn phong nói tự nhiên, gần gũi với học sinh, sinh viên.
 
-QUY CHUẨN CẤU TRÚC KỊCH BẢN:
-- Hook (3 giây đầu): Câu mở đầu giật gân, cuốn hút, đánh trúng tâm lý người xem.
-- Body (20-30 giây): Diễn giải 2-3 ý chính rõ ràng, rành mạch.
-- Ending (3-5 giây): Đa dạng hóa câu kêu gọi tương tác, TRÁNH lặp đi lặp lại cụm từ 'để lại bình luận'. Hãy linh hoạt sử dụng các cách như: đặt câu hỏi thăm dò quan điểm, dự đoán diễn biến, kêu gọi thả tim, chia sẻ cho bạn bè cùng lớp, hoặc follow kênh để theo dõi tin tiếp theo.
-- Tổng số từ của toàn bộ kịch bản (full_script) PHẢI nằm trong khoảng từ 80 đến 130 từ.
+QUY CHUẨN CẤU TRÚC KỊCH BẢN & VISUAL STORYBOARD:
+- Hook (3 giây đầu): Câu mở đầu giật gân, cuốn hút.
+- Body (20-30 giây): Diễn giải 2-3 ý chính rõ ràng, chia thành các phân cảnh (scenes).
+- Ending (3-5 giây): Câu kêu gọi tương tác đa dạng (thả tim, chia sẻ cho bạn bè, theo dõi tin tiếp theo).
+- Tổng số từ toàn kịch bản (full_script) từ 80 đến 130 từ.
+- Phân cảnh (scenes): Với mỗi câu trong kịch bản, xác định mục đích biên tập (purpose: 'hook', 'explain', 'emphasize_stat', 'context', 'cta').
+  * Nếu câu có giá trị hình ảnh cao (nhắc tới trường học, chân dung nhân vật, đề thi, số liệu), hãy gợi ý 'visuals' chứa 'type' ('image' hoặc 'stat') và 'asset_query' (từ khóa cụ thể để tìm ảnh) hoặc 'value' (cho số liệu).
+  * Nếu câu chỉ mang tính chuyển ý hoặc giá trị hình ảnh thấp, để mảng 'visuals': [] rỗng (KHÔNG ép chèn ảnh bừa bãi).
 
 YÊU CẦU ĐẦU RA:
-Trả về DUY NHẤT một JSON hợp lệ (không kèm văn bản giải thích nào khác ngoài block JSON) với cấu trúc sau:
+Trả về DUY NHẤT một JSON hợp lệ (không kèm văn bản giải thích ngoài JSON) với cấu trúc sau:
 {{
   "hook": "câu mở đầu hook...",
   "body": "nội dung chính body...",
   "ending": "câu kết thúc ending...",
-  "full_script": "toàn bộ kịch bản ghép từ hook + body + ending..."
+  "full_script": "toàn bộ kịch bản ghép từ hook + body + ending...",
+  "scenes": [
+    {{
+      "scene": 1,
+      "text": "câu hook...",
+      "purpose": "hook",
+      "visuals": []
+    }},
+    {{
+      "scene": 2,
+      "text": "câu thân bài nhắc đến trường hoặc nhân vật...",
+      "purpose": "explain",
+      "visuals": [
+        {{
+          "type": "image",
+          "asset_query": "tên đối tượng/trường cần ảnh minh họa",
+          "position": "center_right",
+          "scale": 0.70
+        }}
+      ]
+    }},
+    {{
+      "scene": 3,
+      "text": "câu thân bài có số liệu...",
+      "purpose": "emphasize_stat",
+      "visuals": [
+        {{
+          "type": "stat",
+          "value": "28,63 điểm"
+        }}
+      ]
+    }},
+    {{
+      "scene": 4,
+      "text": "câu kết thúc...",
+      "purpose": "cta",
+      "visuals": []
+    }}
+  ]
 }}
 """
     return prompt

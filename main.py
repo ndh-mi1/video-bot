@@ -268,12 +268,14 @@ async def run_pipeline(args):
         mix_audio(voice_mp3_path, music_file, audio_mixed_path, music_volume=0.10)
 
         # 6. Đồng bộ Phụ đề & Bố cục Đồ họa (Visual Composition Engine)
-        print("\n📝 [Bước 5/6] Đang sinh Visual Plan đa tầng & tạo ASS composed...")
+        print("\n📝 [Bước 5/6] Đang sinh Visual Storyboard phân cảnh & ánh xạ hình ảnh...")
         segments = generate_segments(voice_mp3_path, original_script=script_clean_text, model_size="base")
         
-        from visual_composer import generate_visual_plan, build_composed_ass
+        from visual_composer import generate_visual_storyboard, build_composed_ass, render_storyboard_video
+        from asset_manager import resolve_storyboard_assets
+
         audio_dur = get_duration(audio_mixed_path)
-        visual_plan = generate_visual_plan(
+        storyboard = generate_visual_storyboard(
             script_data=script_data,
             word_segments=segments,
             duration=audio_dur,
@@ -281,21 +283,24 @@ async def run_pipeline(args):
             category_title="🔴 BẢN TIN GIÁO DỤC"
         )
 
-        # Lưu vết visual_plan.json trong gói sản phẩm
-        visual_plan_file = os.path.join(temp_dir, "visual_plan.json")
-        with open(visual_plan_file, "w", encoding="utf-8") as f:
-            json.dump(visual_plan.to_dict(), f, ensure_ascii=False, indent=2)
+        # Tìm và ánh xạ hình ảnh minh họa từ cache / bài báo
+        resolve_storyboard_assets(storyboard, candidate)
 
-        build_composed_ass(visual_plan, segments, script_data, subtitle_ass_path)
+        # Lưu vết visual_storyboard.json trong gói sản phẩm
+        storyboard_file = os.path.join(temp_dir, "visual_storyboard.json")
+        with open(storyboard_file, "w", encoding="utf-8") as f:
+            json.dump(storyboard.to_dict(), f, ensure_ascii=False, indent=2)
+
+        build_composed_ass(storyboard, segments, script_data, subtitle_ass_path)
 
         # 7. Render Video & Kiểm định Chất lượng (Video Engine & Validation)
-        print("\n🎥 [Bước 6/6] Đang render video hoàn chỉnh...")
+        print("\n🎥 [Bước 6/6] Đang render video hoàn chỉnh (Background + Image Overlays + Subtitles)...")
         bg_video = args.bg if args.bg and os.path.exists(args.bg) else DEFAULT_BG
         seamless_bg = "seamless_" + bg_video
         if not os.path.exists(seamless_bg):
             create_seamless_loop(bg_video, seamless_bg)
 
-        render_pipeline_video(audio_mixed_path, subtitle_ass_path, seamless_bg, video_mp4_path, timeout_sec=180)
+        render_storyboard_video(audio_mixed_path, subtitle_ass_path, seamless_bg, video_mp4_path, storyboard=storyboard, timeout_sec=180)
 
         # 8. Nghiệm thu Video Đầu ra (Quality Gate)
         print("\n🔍 Đang kiểm định kỹ thuật video đầu ra (validate_video)...")
