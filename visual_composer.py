@@ -12,14 +12,13 @@ sys.stdout.reconfigure(encoding='utf-8')
 class Position:
     x: int = 540
     y: int = 960
-    align: str = "center" # "top_center", "bottom_center", "center", "top_left", etc.
+    align: str = "center"
 
 @dataclass
 class VisualElement:
     id: str
-    type: str # "category_badge", "progress_bar", "watermark", "hook", "stat_box", "subtitle"
+    type: str # "category_badge", "hook_card", "progress_bar", "watermark", "stat_box"
     text: str = ""
-    asset: Optional[str] = None
     start: float = 0.0
     end: float = 0.0
     position: Position = field(default_factory=Position)
@@ -54,52 +53,41 @@ def format_time_ass(seconds: float) -> str:
 def extract_stat_highlights(script_data: dict, word_segments: list[dict], hook_end_time: float = 3.5) -> list[dict]:
     """
     Trích xuất các con số/thống kê quan trọng trong body kịch bản và ánh xạ với timecode của Whisper.
-    Đảm bảo không đè lên Hook 3s đầu.
+    Đảm bảo không đè lên Hook ở đầu video.
     """
     body_text = script_data.get("body", "")
-    if not body_text or not word_segments:
+    if not body_text:
         return []
 
     # Regex nhận diện các mẫu số liệu quan trọng: điểm số (28,63), số lượng (320 thí sinh), tỷ lệ %, v.v.
     stat_patterns = [
-        r'(\d+[\.,]\d+\s*(?:điểm)?)',       # 28,63 hoặc 28.63 điểm
-        r'(\d+\s*(?:thí sinh|học sinh|người|trường|môn|tiếng|phút))', # 320 thí sinh
-        r'(\d+%)'                            # 100%
+        r'(\d+[\.,]\d+\s*(?:điểm)?)',
+        r'(\d+\s*(?:thí sinh|học sinh|người|trường|môn|tiếng|phút|giờ))',
+        r'(\d+%)'
     ]
 
     found_matches = []
     for pat in stat_patterns:
         for m in re.finditer(pat, body_text, re.IGNORECASE):
             raw_val = m.group(1).strip()
-            # Bỏ qua nếu số quá ngắn vô nghĩa (như số 1, 2 đơn lẻ)
             if len(raw_val) >= 2:
                 found_matches.append({
                     "raw": raw_val,
-                    "clean": raw_val.upper(),
-                    "start_char": m.start(),
-                    "end_char": m.end()
+                    "clean": raw_val.upper()
                 })
 
     if not found_matches:
         return []
 
-    # Tìm timecode trong word_segments tương ứng với vị trí từ
+    # Tìm timecode trong word_segments
     stat_elements = []
-    words_list = [w["text"].lower().strip(".,!?\"'") for w in word_segments]
-
     for match in found_matches:
-        match_words = match["clean"].lower().split()
-        first_word = match_words[0].strip(".,!?\"'")
-
-        # Tìm từ đầu tiên trong word_segments
-        for idx, w in enumerate(word_segments):
-            w_clean = w["text"].lower().strip(".,!?\"'")
-            if w_clean == first_word or first_word in w_clean:
+        first_token = match["clean"].lower().split()[0].strip(".,!?\"'")
+        for w in word_segments:
+            w_text = w.get("text", "").lower()
+            if first_token in w_text:
                 t_start = w["start"]
-                # Kéo dài hiển thị 2.5 - 3.5s để người xem kịp đọc
-                t_end = min(t_start + 3.0, word_segments[-1]["end"])
-                
-                # An toàn: Tránh đè lên Hook ở đầu video
+                t_end = min(t_start + 3.0, word_segments[-1]["end"] if word_segments else t_start + 3.0)
                 if t_start >= hook_end_time:
                     stat_elements.append({
                         "value": match["clean"],
@@ -108,7 +96,6 @@ def extract_stat_highlights(script_data: dict, word_segments: list[dict], hook_e
                     })
                     break
 
-    # Chỉ lấy tối đa 1-2 highlight ấn tượng nhất để không làm rối mắt video
     return stat_elements[:2]
 
 def generate_visual_plan(
@@ -121,61 +108,80 @@ def generate_visual_plan(
     """Tạo bản kế hoạch bố cục đa tầng (Visual Plan) cho video."""
     plan = VisualPlan(duration=duration)
 
-    # Xác định thời điểm kết thúc Hook
+    # 1. Xác định thời điểm kết thúc Hook
     hook_text = script_data.get("hook", "").strip()
     hook_word_count = len(hook_text.split()) if hook_text else 0
     hook_end_time = 3.5
     if word_segments and hook_word_count > 0:
-        idx = min(hook_word_count - 1, len(word_segments) - 1)
-        hook_end_time = word_segments[idx]["end"]
+        # Ước lượng thời gian kết thúc hook
+        accum_words = 0
+        for seg in word_segments:
+            words_in_seg = len(seg.get("text", "").split())
+            accum_words += words_in_seg
+            if accum_words >= hook_word_count:
+                hook_end_time = max(hook_end_time, seg["end"])
+                break
 
-    # 1. Layer 4: Category Header Badge (Đỉnh màn hình Y=140)
+    # 2. Layer 4: Category Header Badge (Đỉnh màn hình Y=150)
     plan.elements.append(VisualElement(
         id="cat_badge",
         type="category_badge",
         text=category_title,
         start=0.0,
         end=duration,
-        position=Position(x=540, y=140, align="top_center"),
-        style={"font_size": 42, "color": "&H00FFFFFF&", "outline_color": "&H00451A1A&", "outline": 8},
+        position=Position(x=540, y=150, align="top_center"),
+        style={"font_size": 55, "color": "&H00FFFFFF&", "outline_color": "&H00451A1A&", "outline": 8},
         layer=4
     ))
 
-    # 2. Layer 4: Bottom Progress Bar (Đáy màn hình Y=1890)
+    # 3. Layer 3: Hook Headline Card (Xuất hiện ở 3.5s đầu tại Y=650)
+    plan.elements.append(VisualElement(
+        id="hook_card",
+        type="hook_card",
+        text="⚡ TIN NÓNG HỌC ĐƯỜNG ⚡",
+        start=0.0,
+        end=hook_end_time,
+        position=Position(x=540, y=650, align="center"),
+        style={"font_size": 65, "color": "&H0000FFFF&", "outline_color": "&H00000000&", "outline": 8},
+        animation={"in": "pop_zoom", "out": "fade"},
+        layer=3
+    ))
+
+    # 4. Layer 4: Bottom Progress Bar (Đáy màn hình Y=1880, dày 14px)
     plan.elements.append(VisualElement(
         id="progress_bar",
         type="progress_bar",
         text="",
         start=0.0,
         end=duration,
-        position=Position(x=0, y=1890, align="bottom_left"),
-        style={"height": 10, "color": "&H003B82F6&", "bg_color": "&H001E293B&"},
+        position=Position(x=0, y=1880, align="bottom_left"),
+        style={"height": 14, "color": "&H0000D2FF&", "bg_color": "&H001E293B&"},
         layer=4
     ))
 
-    # 3. Layer 6: Channel Watermark (Góc dưới Y=1830)
+    # 5. Layer 6: Channel Watermark (Góc dưới Y=1820)
     plan.elements.append(VisualElement(
         id="watermark",
         type="watermark",
         text=channel_handle,
         start=0.0,
         end=duration,
-        position=Position(x=540, y=1830, align="bottom_center"),
-        style={"font_size": 34, "color": "&H60FFFFFF&", "outline_color": "&H60000000&", "outline": 4},
+        position=Position(x=540, y=1820, align="bottom_center"),
+        style={"font_size": 38, "color": "&H60FFFFFF&", "outline_color": "&H60000000&", "outline": 4},
         layer=6
     ))
 
-    # 4. Layer 3: Dynamic Stat Callout Box (Nếu có số liệu nổi bật trong body)
+    # 6. Layer 3: Dynamic Stat Callout Box (Nếu có số liệu nổi bật trong body)
     stats = extract_stat_highlights(script_data, word_segments, hook_end_time=hook_end_time)
     for i, st in enumerate(stats):
         plan.elements.append(VisualElement(
             id=f"stat_box_{i+1}",
             type="stat_box",
-            text=f"⭐ {st['value']} ⭐",
+            text=f"🎯 {st['value']} 🎯",
             start=st["start"],
             end=st["end"],
-            position=Position(x=540, y=880, align="center"),
-            style={"font_size": 85, "color": "&H0000FFFF&", "outline_color": "&H00000000&", "outline": 10},
+            position=Position(x=540, y=900, align="center"),
+            style={"font_size": 95, "color": "&H0000FFFF&", "outline_color": "&H00000000&", "outline": 10},
             animation={"in": "pop_zoom", "out": "fade", "duration": 0.3},
             layer=3
         ))
@@ -184,13 +190,13 @@ def generate_visual_plan(
 
 def build_composed_ass(
     visual_plan: VisualPlan,
-    word_segments: list[dict],
+    subtitle_events: list[dict],
     script_data: dict,
     output_ass_path: str
 ):
     """
-    Biên dịch toàn bộ Visual Plan (Header, Progress Bar, Stat Box, Watermark, Hook & Subtitle)
-    thành một file .ass duy nhất tối ưu hóa cao.
+    Biên dịch toàn bộ Visual Plan (Header, Hook Card, Progress Bar, Stat Box, Watermark)
+    cùng danh sách subtitle_events chuẩn vào file .ass duy nhất.
     """
     ass_header = """[Script Info]
 Title: AI Short Video Factory - Composed Subtitles
@@ -201,13 +207,14 @@ WrapStyle: 1
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,VT323,100,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,8,0,2,20,20,250,1
-Style: HookStyle,VT323,125,&H0000FFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,10,0,2,20,20,320,1
-Style: CatBadge,VT323,54,&H00FFFFFF,&H000000FF,&H00451A1A,&H00000000,1,0,0,0,100,100,2,0,1,6,0,8,20,20,140,1
+Style: Default,VT323,100,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,8,0,2,20,20,240,1
+Style: HookStyle,VT323,125,&H0000FFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,10,0,2,20,20,300,1
+Style: CatBadge,VT323,55,&H00FFFFFF,&H000000FF,&H00451A1A,&H00000000,1,0,0,0,100,100,2,0,1,8,0,8,20,20,150,1
+Style: HookCard,VT323,70,&H0000FFFF,&H000000FF,&H001A1A45,&H00000000,1,0,0,0,100,100,2,0,1,10,0,5,20,20,0,1
 Style: WatermarkStyle,VT323,40,&H60FFFFFF,&H000000FF,&H60000000,&H00000000,0,0,0,0,100,100,1,0,1,4,0,2,20,20,80,1
-Style: StatCard,VT323,95,&H0000FFFF,&H000000FF,&H00000000,&H00000000,1,0,0,0,100,100,1,0,1,10,0,5,20,20,0,1
+Style: StatCard,VT323,100,&H0000FFFF,&H000000FF,&H00000000,&H00000000,1,0,0,0,100,100,1,0,1,10,0,5,20,20,0,1
 Style: ProgressTrack,VT323,10,&H001E293B,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,1,0,0,0,1
-Style: ProgressBar,VT323,10,&H003B82F6,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,1,0,0,0,1
+Style: ProgressBar,VT323,10,&H0000D2FF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,0,0,1,0,0,0,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -215,74 +222,61 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     duration = visual_plan.duration
     events = []
 
-    # 1. Render Static Frame Elements (Category Badge, Watermark, Progress Bar)
+    # 1. Render Visual Elements
     for elem in visual_plan.elements:
         start_str = format_time_ass(elem.start)
         end_str = format_time_ass(elem.end)
 
         if elem.type == "category_badge":
-            # Header Badge đỉnh màn hình
+            # Header Badge trên đỉnh Y=150
             events.append(f"Dialogue: 4,{start_str},{end_str},CatBadge,,0,0,0,,{elem.text}\n")
+
+        elif elem.type == "hook_card":
+            # Hook Headline Card ở 3s đầu tại Y=650
+            anim = "{\\pos(540,650)\\fad(150,150)\\t(0,180,\\fscx120\\fscy120)\\t(180,350,\\fscx100\\fscy100)}"
+            events.append(f"Dialogue: 3,{start_str},{end_str},HookCard,,0,0,0,,{anim}{elem.text}\n")
 
         elif elem.type == "watermark":
             # Watermark góc dưới
             events.append(f"Dialogue: 6,{start_str},{end_str},WatermarkStyle,,0,0,0,,{elem.text}\n")
 
         elif elem.type == "progress_bar":
-            # Track nền tối ở đáy (Y: 1905 -> 1920)
-            events.append(f"Dialogue: 4,{start_str},{end_str},ProgressTrack,,0,0,0,,{{\\pos(0,1920)\\p1}}m 0 0 l 1080 0 l 1080 15 l 0 15{{\\p0}}\n")
-            # Thanh chạy màu xanh động từ X=0 -> X=1080 xuyên suốt duration video
-            events.append(f"Dialogue: 5,{start_str},{end_str},ProgressBar,,0,0,0,,{{\\pos(0,1920)\\t(0,{int(duration*1000)},\\clip(0,1905,1080,1920))\\clip(0,1905,0,1920)\\p1}}m 0 0 l 1080 0 l 1080 15 l 0 15{{\\p0}}\n")
+            # Track nền tối ở đáy (Y: 1870 -> 1884)
+            events.append(f"Dialogue: 4,{start_str},{end_str},ProgressTrack,,0,0,0,,{{\\pos(0,1884)\\p1}}m 0 0 l 1080 0 l 1080 14 l 0 14{{\\p0}}\n")
+            # Thanh tiến trình màu Cyan Neon động từ X=0 -> X=1080
+            dur_ms = int(duration * 1000)
+            events.append(f"Dialogue: 5,{start_str},{end_str},ProgressBar,,0,0,0,,{{\\pos(0,1884)\\t(0,{dur_ms},\\clip(0,1870,1080,1884))\\clip(0,1870,0,1884)\\p1}}m 0 0 l 1080 0 l 1080 14 l 0 14{{\\p0}}\n")
 
         elif elem.type == "stat_box":
-            # Card số liệu nổi bật ở giữa màn hình Y=960 với hiệu ứng Pop-in Zoom nảy
-            anim = "{\\pos(540,960)\\fad(150,150)\\t(0,180,\\fscx120\\fscy120)\\t(180,350,\\fscx100\\fscy100)}"
+            # Card số liệu nổi bật ở giữa màn hình Y=900
+            anim = "{\\pos(540,900)\\fad(150,150)\\t(0,180,\\fscx125\\fscy125)\\t(180,350,\\fscx100\\fscy100)}"
             events.append(f"Dialogue: 3,{start_str},{end_str},StatCard,,0,0,0,,{anim}{elem.text}\n")
 
-    # 2. Render Subtitle Karaoke Events
-    # Nhận diện hook_end_time
+    # 2. Render Subtitle Events (Trực tiếp từ generate_segments, KHÔNG re-chunk!)
     hook_text = script_data.get("hook", "").strip()
     hook_word_count = len(hook_text.split()) if hook_text else 0
     hook_end_time = 3.5
-    if word_segments and hook_word_count > 0:
-        idx = min(hook_word_count - 1, len(word_segments) - 1)
-        hook_end_time = word_segments[idx]["end"]
 
-    # Nhóm cụm từ theo câu (Smart chunks)
-    from quick_test import split_words_into_smart_chunks
-    chunks = split_words_into_smart_chunks(word_segments)
+    accum_words = 0
+    for seg in subtitle_events:
+        t_start = seg["start"]
+        t_end = seg["end"]
+        start_str = format_time_ass(t_start)
+        end_str = format_time_ass(t_end)
+        text_clean = seg["text"].strip()
 
-    for chunk in chunks:
-        chunk_len = len(chunk)
-        for i in range(chunk_len):
-            w = chunk[i]
-            t_start = w["start"]
-            t_end = w["end"]
-            if i == chunk_len - 1:
-                t_end = max(t_end, chunk[-1]["end"])
+        # Đếm từ để xác định Hook vs Body
+        words_in_seg = len(text_clean.split())
+        accum_words += words_in_seg
 
-            start_str = format_time_ass(t_start)
-            end_str = format_time_ass(t_end)
-
-            parts = []
-            for j in range(chunk_len):
-                w_text = chunk[j]["text"]
-                if j == i:
-                    parts.append(f"{{\\c&H0000FFFF&}}{w_text}") # Highlight Vàng rực rỡ
-                else:
-                    parts.append(f"{{\\c&H00FFFFFF&}}{w_text}") # Trắng tinh khiết
-
-            line_text = " ".join(parts).replace("\n", " ")
-
-            if t_start < hook_end_time:
-                # Hook Pop-in Zoom 125px
-                events.append(f"Dialogue: 1,{start_str},{end_str},HookStyle,,0,0,0,,{line_text}\n")
-            else:
-                events.append(f"Dialogue: 1,{start_str},{end_str},Default,,0,0,0,,{line_text}\n")
+        if t_start < hook_end_time:
+            events.append(f"Dialogue: 1,{start_str},{end_str},HookStyle,,0,0,0,,{text_clean}\n")
+        else:
+            events.append(f"Dialogue: 1,{start_str},{end_str},Default,,0,0,0,,{text_clean}\n")
 
     with open(output_ass_path, "w", encoding="utf-8") as f:
         f.write(ass_header)
         for ev in events:
             f.write(ev)
 
-    print(f"✨ [Visual Composer] Đã biên dịch Visual Plan & Subtitles vào {output_ass_path}")
+    print(f"✨ [Visual Composer] Đã biên dịch Visual Plan & Subtitles chuẩn xác vào {output_ass_path}")

@@ -106,8 +106,13 @@ class TestVisualComposer(unittest.TestCase):
         with tempfile.NamedTemporaryFile(suffix=".ass", delete=False) as tf:
             temp_ass = tf.name
 
+        mock_events = [
+            {"start": 0.1, "end": 3.2, "text": "{\\c&H0000FFFF&}Bí {\\c&H00FFFFFF&}quyết {\\c&H00FFFFFF&}đạt"},
+            {"start": 3.6, "end": 6.2, "text": "{\\c&H0000FFFF&}Cặp {\\c&H00FFFFFF&}sinh {\\c&H00FFFFFF&}đôi"}
+        ]
+
         try:
-            build_composed_ass(plan, self.sample_words, self.sample_script, temp_ass)
+            build_composed_ass(plan, mock_events, self.sample_script, temp_ass)
             self.assertTrue(os.path.exists(temp_ass))
             self.assertGreater(os.path.getsize(temp_ass), 100)
 
