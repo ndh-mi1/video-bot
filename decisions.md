@@ -63,6 +63,13 @@
   - Animation ASS: Pop-in zoom nảy mượt mà (`\fad(100,100)\t(0,180,\fscx125\fscy125)\t(180,350,\fscx100\fscy100)`).
   - Thời lượng: Tự động căn chỉnh theo đúng thời lượng phát âm thực tế của câu Hook (~3.0 - 3.7s).
 
+## 2026-08-14 — Optimization Phase B5 (Word-by-word Active Highlight Subtitles)
+
+- Phương pháp triển khai: **Discrete Word-by-Word Active Highlight** (Chuẩn CapCut / TikTok hiện đại).
+- Cơ chế: Mỗi dòng hiển thị cụm 3-4 từ để người xem dễ nắm ngữ cảnh. Từ đang được phát âm sẽ đổi sang màu **Vàng rực rỡ** (`\c&H0000FFFF&`), các từ còn lại trong cụm giữ màu **Trắng** (`\c&H00FFFFFF&`).
+- Đồng bộ: Dựa trên word-level timestamps của Whisper + Forced Alignment chính xác đến từng mili-giây.
+
+
 
 
 

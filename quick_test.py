@@ -66,8 +66,8 @@ def align_script_with_whisper(original_script: str, whisper_words: list[dict]) -
 
     return aligned
 
-def generate_segments(audio_path: str, original_script: str, model_size: str = "base") -> list[dict]:
-    print(f"Loading Whisper model '{model_size}'...")
+def generate_segments(audio_path: str, original_script: str, model_size: str = "base", max_words_per_chunk: int = 4) -> list[dict]:
+    print(f"Loading Whisper model '{model_size}' for word-by-word alignment...")
     model = whisper.load_model(model_size)
     print(f"Transcribing {audio_path}...")
     result = model.transcribe(audio_path, language="vi", word_timestamps=True)
@@ -79,31 +79,47 @@ def generate_segments(audio_path: str, original_script: str, model_size: str = "
             
     aligned_words = align_script_with_whisper(original_script, whisper_words)
     
-    final_segments = []
-    current_chunk = []
-    chunk_start = 0
-    
+    # Chia danh sách từ thành từng cụm (chunks) từ 3-4 từ
+    chunks = []
+    curr = []
     for w in aligned_words:
-        if not current_chunk:
-            chunk_start = w["start"]
-            
-        current_chunk.append(w)
-        if len(current_chunk) >= 5: # Max 5 words per line
-            final_segments.append({
-                "start": chunk_start,
-                "end": w["end"],
-                "text": " ".join([x["text"] for x in current_chunk])
-            })
-            current_chunk = []
-            
-    if current_chunk:
-        final_segments.append({
-            "start": chunk_start,
-            "end": current_chunk[-1]["end"],
-            "text": " ".join([x["text"] for x in current_chunk])
-        })
+        curr.append(w)
+        if len(curr) >= max_words_per_chunk:
+            chunks.append(curr)
+            curr = []
+    if curr:
+        chunks.append(curr)
         
-    return final_segments
+    events = []
+    for chunk in chunks:
+        chunk_len = len(chunk)
+        for i in range(chunk_len):
+            w_curr = chunk[i]
+            t_start = w_curr["start"]
+            
+            # Kéo dài mượt đến từ tiếp theo nếu khoảng cách ngắn
+            if i < chunk_len - 1:
+                t_end = chunk[i+1]["start"]
+            else:
+                t_end = w_curr["end"]
+                
+            # Tạo chuỗi text với từ đang đọc (thứ i) sáng rực (Vàng), các từ còn lại màu Trắng
+            parts = []
+            for j in range(chunk_len):
+                w_text = chunk[j]["text"]
+                if j == i:
+                    parts.append(f"{{\\c&H0000FFFF&}}{w_text}") # Highlight Vàng nổi bật
+                else:
+                    parts.append(f"{{\\c&H00FFFFFF&}}{w_text}") # Trắng tinh khiết
+            
+            line_text = " ".join(parts)
+            events.append({
+                "start": t_start,
+                "end": t_end,
+                "text": line_text
+            })
+            
+    return events
 
 def format_time_ass(seconds: float) -> str:
     h = int(seconds // 3600)
@@ -122,7 +138,7 @@ WrapStyle: 1
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,VT323,100,&H00FFFFE0,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,8,0,2,20,20,250,1
+Style: Default,VT323,100,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,8,0,2,20,20,250,1
 Style: HookStyle,VT323,125,&H0000FFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,10,0,2,20,20,320,1
 
 [Events]
@@ -135,9 +151,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             end_str = format_time_ass(seg["end"])
             text = seg["text"].replace("\n", " ")
             if seg["start"] < hook_end_time:
-                # Hiệu ứng Hook 3s đầu: Chữ to 125px màu Vàng, Pop-in zoom nảy mượt mà
-                animated_text = f"{{\\fad(100,100)\\t(0,180,\\fscx125\\fscy125)\\t(180,350,\\fscx100\\fscy100)}}{text}"
-                f.write(f"Dialogue: 0,{start_str},{end_str},HookStyle,,0,0,0,,{animated_text}\n")
+                f.write(f"Dialogue: 0,{start_str},{end_str},HookStyle,,0,0,0,,{text}\n")
             else:
                 f.write(f"Dialogue: 0,{start_str},{end_str},Default,,0,0,0,,{text}\n")
 
