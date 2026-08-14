@@ -480,24 +480,26 @@ def render_storyboard_video(
         
         last_stream = "v_base"
         for k, img_elem in enumerate(image_elements):
-            input_args.extend(["-i", img_elem.asset_path])
+            input_args.extend(["-loop", "1", "-i", img_elem.asset_path])
             img_input_idx = k + 2 # input 0: bg, 1: audio, 2..: images
 
             card_w = int(1080 * img_elem.scale)
+            if card_w < 600:
+                card_w = 800
             t_start = max(0.0, img_elem.start)
             t_end = max(t_start + 1.0, img_elem.end)
 
             pos_x = f"(1080-w)/2"
             if img_elem.position.align == "center_right":
-                pos_x = f"(1080-w)/2 + 100"
+                pos_x = f"(1080-w)/2 + 80"
             elif img_elem.position.align == "center_left":
-                pos_x = f"(1080-w)/2 - 100"
+                pos_x = f"(1080-w)/2 - 80"
 
-            pos_y = img_elem.position.y - 200
+            pos_y = 520
 
-            # Filter: scale, pad viền trắng bo góc, fade in 0.25s, fade out 0.25s
+            # Filter: scale, pad viền trắng bo góc dày dặn, fade in 0.25s, fade out 0.25s
             filter_parts.append(
-                f"[{img_input_idx}:v]scale={card_w}:-2,pad=w={card_w+16}:h=ih+16:x=8:y=8:color=white@0.95,format=yuva420p,"
+                f"[{img_input_idx}:v]scale={card_w}:-2,pad=w={card_w+24}:h=ih+24:x=12:y=12:color=white@1.0,format=yuva420p,"
                 f"fade=t=in:st={t_start}:d=0.25:alpha=1,fade=t=out:st={t_end-0.25}:d=0.25:alpha=1[card_{k}]"
             )
             filter_parts.append(
