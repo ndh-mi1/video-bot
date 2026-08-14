@@ -84,6 +84,18 @@
 - **Background Video:** Cập nhật video nền mới, loại bỏ hoàn toàn track âm thanh gốc (`-an`), tái tạo `seamless_test_background.mp4` với crossfade loop 1.0s (độ dài 9.0s).
 - **Default Music Track:** Chuyển đổi nhạc nền mặc định trong cả `main.py` và `quick_test.py` sang `assets/music/track_daily_beetle.mp3` (giai điệu vui tươi, năng động, phong cách giải thích kiến thức).
 
+## 2026-08-14 — Milestone 6 (Review Queue & Web Review Studio)
+
+- **Web GUI Studio:** Xây dựng giao diện web Localhost hiện đại (`review_server.py` + `web/`) tại `http://localhost:5000` thay vì giao diện terminal thô sơ.
+- **Fact-Checking Side-by-Side:** Đặt cạnh nhau bài báo gốc (kèm URL) và kịch bản AI (Hook, Body, Ending, word count, estimated duration) để solo-dev kiểm tra tính chính xác của số liệu trước khi duyệt.
+- **Action Flow:**
+  - `Approve`: Chuyển folder từ `output/pending_review/` sang `output/approved/` + cập nhật `script.json` (`review_status: approved`, `needs_review: false`, `reviewer_note`).
+  - `Reject`: Chuyển folder từ `output/pending_review/` sang `output/rejected/` + cập nhật `script.json` (`review_status: rejected`, `needs_review: false`, `rejection_reason`).
+- **HTTP 206 Streaming:** Hỗ trợ Range request header để phát và tua video dọc 9:16 mượt mà trên Chrome/Edge.
+- **One-Click Live Generation:** Tích hợp endpoint `POST /api/generate` để kích hoạt `main.py` chạy ngầm trực tiếp từ nút bấm trên web kèm popup theo dõi tiến trình.
+- **Unit Test Suite:** Triển khai 5 unit tests tại `tests/test_review.py` (nâng tổng số test cases của dự án lên 22 tests pass 100%).
+
+
 
 
 

@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Short Video Factory — Review Studio</title>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=VT323&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div class="app-container">
+    <!-- Header -->
+    <header class="app-header">
+      <div class="header-brand">
+        <div class="brand-icon">🎬</div>
+        <div class="brand-info">
+          <h1>AI Video Factory</h1>
+          <span class="brand-badge">Review Studio v1.0</span>
+        </div>
+      </div>
+      
+      <div class="header-actions">
+        <button id="btnGenerate" class="btn btn-primary" onclick="triggerGenerate()">
+          <span class="icon">⚡</span> Tạo video mới
+        </button>
+        <button id="btnRefresh" class="btn btn-secondary" onclick="loadItems()">
+          <span class="icon">🔄</span> Làm mới
+        </button>
+      </div>
+    </header>
+
+    <!-- Main 3-Column Studio Layout -->
+    <main class="studio-layout">
+      <!-- Column 1: Video List & Tabs -->
+      <aside class="sidebar-panel">
+        <div class="tabs-header">
+          <button class="tab-btn active" data-tab="pending" onclick="switchTab('pending')">
+            Chờ duyệt <span id="countPending" class="tab-count">0</span>
+          </button>
+          <button class="tab-btn" data-tab="approved" onclick="switchTab('approved')">
+            Đã duyệt <span id="countApproved" class="tab-count">0</span>
+          </button>
+          <button class="tab-btn" data-tab="rejected" onclick="switchTab('rejected')">
+            Đã hủy <span id="countRejected" class="tab-count">0</span>
+          </button>
+        </div>
+
+        <div class="search-box">
+          <input type="text" id="searchInput" placeholder="Tìm theo tiêu đề hoặc ID..." oninput="filterItems()">
+        </div>
+
+        <div id="itemsList" class="items-list">
+          <div class="empty-state">Đang tải danh sách video...</div>
+        </div>
+      </aside>
+
+      <!-- Column 2: Video Player & Action Controls -->
+      <section class="player-panel">
+        <div id="playerContainer" class="player-container">
+          <div class="video-wrapper">
+            <video id="mainVideo" controls playsinline preload="auto">
+              Trình duyệt của bạn không hỗ trợ thẻ video HTML5.
+            </video>
+            <div id="videoPlaceholder" class="video-placeholder">
+              <div class="placeholder-icon">📱</div>
+              <p>Chọn một video từ danh sách bên trái để bắt đầu kiểm duyệt</p>
+            </div>
+          </div>
+
+          <!-- Quick Action Bar -->
+          <div id="actionBar" class="action-bar" style="display: none;">
+            <button id="btnApprove" class="btn btn-approve" onclick="openApproveModal()">
+              <span class="icon">✓</span> Phê duyệt Video (Approve)
+            </button>
+            <button id="btnReject" class="btn btn-reject" onclick="openRejectModal()">
+              <span class="icon">✕</span> Từ chối (Reject)
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Column 3: Content Fact-Checking & Script Inspector -->
+      <aside class="inspector-panel">
+        <div id="inspectorEmpty" class="inspector-empty">
+          <div class="empty-icon">📄</div>
+          <h3>Chi tiết & Đối chiếu kịch bản</h3>
+          <p>Chọn một video để xem thông tin nguồn gốc và kịch bản AI đối chiếu song song.</p>
+        </div>
+
+        <div id="inspectorContent" class="inspector-content" style="display: none;">
+          <!-- Status Banner -->
+          <div id="statusBanner" class="status-banner pending">
+            <span class="status-dot"></span>
+            <span id="statusText">Trạng thái: Đang chờ duyệt (Needs Review)</span>
+          </div>
+
+          <!-- Source Article Section -->
+          <div class="card-section">
+            <div class="section-title">
+              <span class="icon">📰</span>
+              <h4>Bài báo gốc (Nguồn tin cậy)</h4>
+            </div>
+            <div class="source-header">
+              <span id="sourceBadge" class="badge">VNExpress</span>
+              <a id="sourceLink" href="#" target="_blank" class="source-link" rel="noopener noreferrer">
+                Mở bài báo gốc ↗
+              </a>
+            </div>
+            <h3 id="sourceTitle" class="source-headline">Tiêu đề bài viết</h3>
+            <div class="source-summary-box">
+              <label>Nội dung tóm tắt gốc:</label>
+              <p id="sourceSummary">Nội dung tóm tắt...</p>
+            </div>
+          </div>
+
+          <!-- AI Script Section -->
+          <div class="card-section">
+            <div class="section-title">
+              <span class="icon">🤖</span>
+              <h4>Kịch bản AI TikTok</h4>
+              <div class="script-meta-pills">
+                <span id="scriptWordsPill" class="pill">0 từ</span>
+                <span id="scriptDurationPill" class="pill">~0.0s</span>
+              </div>
+            </div>
+
+            <div class="script-block hook-block">
+              <div class="block-label">💡 CÂU MỞ ĐẦU (HOOK 3S ĐẦU)</div>
+              <p id="scriptHook">Nội dung Hook...</p>
+            </div>
+
+            <div class="script-block body-block">
+              <div class="block-label">📌 THÂN BÀI (BODY)</div>
+              <p id="scriptBody">Nội dung Body...</p>
+            </div>
+
+            <div class="script-block ending-block">
+              <div class="block-label">🏁 KẾT BÀI & KÊU GỌI (ENDING / CTA)</div>
+              <p id="scriptEnding">Nội dung Ending...</p>
+            </div>
+          </div>
+
+          <!-- Raw Assets Links -->
+          <div class="card-section">
+            <div class="section-title">
+              <span class="icon">📂</span>
+              <h4>Tệp đính kèm trong gói</h4>
+            </div>
+            <div class="asset-links-grid">
+              <a id="linkRawVideo" href="#" target="_blank" class="asset-btn">🎬 Video MP4</a>
+              <a id="linkRawScript" href="#" target="_blank" class="asset-btn">📄 Script JSON</a>
+              <a id="linkRawSub" href="#" target="_blank" class="asset-btn">📝 Subtitle ASS</a>
+              <a id="linkRawVoice" href="#" target="_blank" class="asset-btn">🎙️ Voice Audio</a>
+              <a id="linkRawMixed" href="#" target="_blank" class="asset-btn">🎧 Mixed Audio</a>
+            </div>
+          </div>
+
+          <!-- Review Notes (if already approved/rejected) -->
+          <div id="reviewNoteSection" class="card-section" style="display: none;">
+            <div class="section-title">
+              <span class="icon">📝</span>
+              <h4>Ghi chú duyệt</h4>
+            </div>
+            <p id="reviewNoteText" class="review-note-content"></p>
+            <span id="reviewedAtText" class="reviewed-at-time"></span>
+          </div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Modal: Approve -->
+  <div id="modalApprove" class="modal-overlay">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>🟢 Phê duyệt Video</h3>
+        <button class="modal-close" onclick="closeModal('modalApprove')">✕</button>
+      </div>
+      <div class="modal-body">
+        <p>Video này sẽ được chuyển sang thư mục <strong>output/approved/</strong> và sẵn sàng để đăng lên TikTok / Shorts.</p>
+        <div class="form-group">
+          <label for="approveNote">Ghi chú (Tùy chọn):</label>
+          <input type="text" id="approveNote" placeholder="Ví dụ: Đã kiểm tra số liệu chuẩn, giọng đọc hay...">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeModal('modalApprove')">Hủy bỏ</button>
+        <button class="btn btn-approve" onclick="submitApprove()">Xác nhận Duyệt</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Reject -->
+  <div id="modalReject" class="modal-overlay">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>🔴 Từ chối Video</h3>
+        <button class="modal-close" onclick="closeModal('modalReject')">✕</button>
+      </div>
+      <div class="modal-body">
+        <p>Video này sẽ được chuyển sang thư mục <strong>output/rejected/</strong>.</p>
+        <div class="form-group">
+          <label for="rejectReason">Lý do từ chối (Tùy chọn):</label>
+          <input type="text" id="rejectReason" placeholder="Ví dụ: Giọng đọc vấp, kịch bản quá dài, thông tin chưa hot...">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-secondary" onclick="closeModal('modalReject')">Hủy bỏ</button>
+        <button class="btn btn-reject" onclick="submitReject()">Xác nhận Từ chối</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <!-- Generation Status Overlay -->
+  <div id="genStatusOverlay" class="gen-overlay" style="display: none;">
+    <div class="gen-card">
+      <div class="gen-spinner"></div>
+      <h3 id="genTitle">Đang tạo video mới...</h3>
+      <p id="genDetail">Đang crawl tin tức, gọi AI và render video bằng FFmpeg. Quá trình này mất khoảng 30-45 giây.</p>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
