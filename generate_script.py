@@ -39,21 +39,29 @@ def save_processed_id(processed_path: str, candidate_id: str):
     with open(processed_path, "w", encoding="utf-8") as f:
         json.dump(processed_ids, f, ensure_ascii=False, indent=2)
 
-def select_candidate(candidates_path: str = CANDIDATES_FILE, processed_path: str = PROCESSED_FILE):
+def select_candidate(candidates_input = CANDIDATES_FILE, processed_input = PROCESSED_FILE):
     """
     Chọn một candidate chưa từng được xử lý.
+    Nhận vào filepath hoặc list/set trực tiếp.
     Trả về dictionary candidate hoặc None nếu không còn bài nào.
     """
-    if not os.path.exists(candidates_path):
+    if isinstance(candidates_input, list):
+        candidates = candidates_input
+    elif isinstance(candidates_input, str) and os.path.exists(candidates_input):
+        with open(candidates_input, "r", encoding="utf-8") as f:
+            candidates = json.load(f)
+    else:
         return None
-
-    with open(candidates_path, "r", encoding="utf-8") as f:
-        candidates = json.load(f)
 
     if not isinstance(candidates, list) or not candidates:
         return None
 
-    processed_ids = load_processed_ids(processed_path)
+    if isinstance(processed_input, (set, list)):
+        processed_ids = set(processed_input)
+    elif isinstance(processed_input, str):
+        processed_ids = load_processed_ids(processed_input)
+    else:
+        processed_ids = set()
 
     for cand in candidates:
         if cand.get("id") and cand.get("id") not in processed_ids:
@@ -167,13 +175,18 @@ def generate_script_llm(candidate: dict, model_name: str, api_key: str, max_retr
 
     raise RuntimeError(f"Gọi LLM API thất bại sau {max_retries + 1} lần thử. Chi tiết: {last_error}")
 
-def validate_script(script_data: dict, original_summary: str) -> tuple[bool, str]:
+def validate_script(script_data: dict, original_summary_or_candidate: str = "") -> tuple[bool, str]:
     """
     Kiểm định chất lượng kịch bản theo đúng quy chuẩn:
     1. Đầy đủ các trường bắt buộc (hook, body, ending, full_script).
     2. Độ dài word_count trong khoảng [80, 130] từ.
     3. Không sao chép >10 từ liên tiếp từ original_summary.
     """
+    if isinstance(original_summary_or_candidate, dict):
+        original_summary = original_summary_or_candidate.get("summary", "")
+    else:
+        original_summary = str(original_summary_or_candidate or "")
+
     required_fields = ["hook", "body", "ending", "full_script"]
     for field in required_fields:
         if not script_data.get(field) or not str(script_data.get(field)).strip():
@@ -251,9 +264,7 @@ def main():
     }
 
     # 5. Lưu vào current_script.json
-    os.makedirs(DATA_DIR, exist_ok=True)
-    with open(OUTPUT_SCRIPT_FILE, "w", encoding="utf-8") as f:
-        json.dump(output_payload, f, ensure_ascii=False, indent=2)
+    save_script(output_payload, OUTPUT_SCRIPT_FILE)
 
     # 6. Đánh dấu đã xử lý vào processed.json
     save_processed_id(PROCESSED_FILE, candidate.get("id"))
@@ -263,6 +274,17 @@ def main():
     print(f"📊 Số từ: {word_count} từ (~{estimated_duration}s)")
     print(f"🔍 needs_review: {output_payload['needs_review']}")
     print(f"💡 Hook: {output_payload['hook']}")
+
+def save_script(script_payload: dict, output_path: str = OUTPUT_SCRIPT_FILE):
+    """Lưu kịch bản ra file JSON."""
+    out_dir = os.path.dirname(output_path)
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
+    with open(output_path, "w", encoding="utf-8") as f:
+        json.dump(script_payload, f, ensure_ascii=False, indent=2)
+
+CURRENT_SCRIPT_FILE = OUTPUT_SCRIPT_FILE
+
 
 if __name__ == "__main__":
     main()

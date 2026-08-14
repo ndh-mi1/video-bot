@@ -67,13 +67,17 @@ def fetch_and_normalize():
             
     return candidates
 
-def save_candidates(candidates):
-    if not os.path.exists(DATA_DIR):
-        os.makedirs(DATA_DIR)
+def save_candidates(candidates, output_file=OUTPUT_FILE):
+    out_dir = os.path.dirname(output_file)
+    if out_dir and not os.path.exists(out_dir):
+        os.makedirs(out_dir, exist_ok=True)
         
-    with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
+    with open(output_file, "w", encoding="utf-8") as f:
         json.dump(candidates, f, ensure_ascii=False, indent=4)
-    print(f"\n✅ Đã lưu {len(candidates)} bài báo giáo dục vào {OUTPUT_FILE}")
+    print(f"\n✅ Đã lưu {len(candidates)} bài báo giáo dục vào {output_file}")
+
+# Alias tiện dụng cho orchestrator
+fetch_all_news = fetch_and_normalize
 
 def main():
     print("=== Khởi chạy Milestone 3: Content Source ===")
@@ -82,3 +86,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

@@ -8,3 +8,5 @@ data/current_script.json
 *.m4a
 *.ass
 data/script_*.json
+output/
+.pipeline.lock

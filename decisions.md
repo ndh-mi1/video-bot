@@ -69,6 +69,17 @@
 - Cơ chế: Mỗi dòng hiển thị cụm 3-4 từ để người xem dễ nắm ngữ cảnh. Từ đang được phát âm sẽ đổi sang màu **Vàng rực rỡ** (`\c&H0000FFFF&`), các từ còn lại trong cụm giữ màu **Trắng** (`\c&H00FFFFFF&`).
 - Đồng bộ: Dựa trên word-level timestamps của Whisper + Forced Alignment chính xác đến từng mili-giây.
 
+## 2026-08-14 — Milestone 5 (Full Pipeline Orchestrator — `main.py`)
+
+- **Single CLI Entrypoint:** Tập trung toàn bộ quy trình Crawl ➔ Candidate ➔ AI Script ➔ TTS ➔ Subtitle ➔ Audio Mix ➔ Video Render vào `main.py`.
+- **Concurrency Control:** Sử dụng `PipelineLock` (`.pipeline.lock`) ghi PID và timestamp để ngăn ngừa xung đột 2 process cùng chạy.
+- **Atomic Build & Move:** Toàn bộ quá trình build diễn ra trong thư mục tạm `output/.temp_<id>/`. Chỉ khi vượt qua `validate_video()` (size > 1MB, duration > 15s, 1080x1920, audio stereo 44.1kHz), thư mục mới được di chuyển nguyên tử sang `output/pending_review/<timestamp>_<id>/`.
+- **Transaction-Safe Record:** `data/processed.json` chỉ được ghi ở bước cuối cùng sau khi hoàn tất đóng gói. Nếu có lỗi, `processed.json` hoàn toàn không bị ảnh hưởng.
+- **Safety Flags:** Chế độ `--dry-run` không render và không ghi `processed.json`. Chế độ `--candidate-id` vẫn đi qua kiểm định chất lượng `validate_script()`.
+- **Timeout Protection:** FFmpeg render timeout 180s, Whisper timeout 120s.
+- **Unit Test Suite:** Triển khai bộ test tự động tại `tests/test_pipeline.py` (6 test cases).
+
+
 
 
 
