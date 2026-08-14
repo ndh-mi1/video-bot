@@ -36,11 +36,35 @@
 
 ## 2026-08-14 — Optimization Phase B1 (Audio & Music Mixing)
 
-- Kho nhạc nền: Đã tạo `assets/music/` chứa 3 track miễn phí (lo-fi, acoustic, ambient).
-- Track mặc định: `track_lofi_beat.mp3` (lo-fi chill, tempo vừa, phù hợp video tin tức).
+- Kho nhạc nền: Đã tạo `assets/music/` chứa 4 track studio miễn phí (Acoustic Carefree, Lofi Beauty Flow, Daily Beetle, Jazz Lounge).
+- Track mặc định: `track_carefree_acoustic.mp3` (acoustic ukulele/guitar tươi sáng, trong trẻo, phù hợp video tin tức/học đường).
 - Cơ chế trộn âm thanh: Voice 100% volume, Background Music 10% volume (`amix` filter).
 - Hiệu ứng âm thanh: Fade in 1.0s ở đầu video và Fade out 1.0s ở cuối video cho nhạc nền.
 - Nâng cấp chất lượng: Chuyển đổi toàn bộ output audio sang chuẩn **Stereo 44.1kHz** (AAC 192kbps).
+
+## 2026-08-14 — Optimization Phase B2 (Vietnamese Font Rendering Test)
+
+- Script thử nghiệm: Chứa đầy đủ các dấu thanh và nguyên âm ghép tiếng Việt phức tạp (ư, ơ, ă, đ, ệ, ấ, ể, ũ, ự, ặ, ã, ỷ...).
+- Font hiện tại: `VT323` (Pixel Font), Size 100, Light Cyan, Outline đen 8px.
+- Phương án dự phòng: Đã tải sẵn `assets/fonts/NotoSans-Bold.ttf` (chỉ kích hoạt nếu user xác nhận font pixel bị lỗi hiển thị dấu trên di động).
+- Trạng thái B2: Đang chờ user mở xem trực tiếp trên thiết bị di động để đánh giá mắt thường.
+
+## 2026-08-14 — Optimization Phase B3 (Voice Tuning & Variations)
+
+- Cấu hình đã chốt:
+  - Tốc độ đọc: **+18%** (nhanh, dồn dập, phong cách short video hiện đại).
+  - Cao độ: **-5Hz** (giọng trầm, dày, ấm và uy tín).
+  - Ngắt nghỉ: Chèn **~300ms** khoảng nghỉ sau câu Hook để tạo điểm nhấn kịch tính trước khi sang phần thân bài.
+
+## 2026-08-14 — Optimization Phase B4 (Hook Intro Animation)
+
+- Thiết kế hiệu ứng Hook 3s đầu:
+  - Tách biệt Style: `HookStyle` kích thước **125px**, màu **Vàng nổi bật** (`&H0000FFFF`), viền đen dày 10px.
+  - Animation ASS: Pop-in zoom nảy mượt mà (`\fad(100,100)\t(0,180,\fscx125\fscy125)\t(180,350,\fscx100\fscy100)`).
+  - Thời lượng: Tự động căn chỉnh theo đúng thời lượng phát âm thực tế của câu Hook (~3.0 - 3.7s).
+
+
+
 
 
 

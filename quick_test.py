@@ -15,15 +15,15 @@ DEFAULT_TEXT = "Chào các bạn! Hôm nay chúng ta có tin tức giáo dục m
 BACKGROUND_VIDEO = "test_background.mp4"
 
 VOICES = [
-    {"name": "nam", "voice": "vi-VN-NamMinhNeural", "rate": "+12%"},
-    {"name": "nu", "voice": "vi-VN-HoaiMyNeural", "rate": "+12%"}
+    {"name": "nam", "voice": "vi-VN-NamMinhNeural", "rate": "+18%", "pitch": "-5Hz"},
+    {"name": "nu", "voice": "vi-VN-HoaiMyNeural", "rate": "+18%", "pitch": "-5Hz"}
 ]
 
-async def generate_tts(text, voice_id, rate, output_file):
-    print(f"Generating TTS for {voice_id}...")
+async def generate_tts(text, voice_id, rate, pitch, output_file):
+    print(f"Generating TTS for {voice_id} (rate={rate}, pitch={pitch})...")
     for attempt in range(3):
         try:
-            communicate = edge_tts.Communicate(text, voice_id, rate=rate)
+            communicate = edge_tts.Communicate(text, voice_id, rate=rate, pitch=pitch)
             await communicate.save(output_file)
             print(f"Saved audio to {output_file}")
             await asyncio.sleep(1)
@@ -111,8 +111,8 @@ def format_time_ass(seconds: float) -> str:
     s = seconds % 60
     return f"{h}:{m:02d}:{s:05.2f}"
 
-def write_ass(segments: list[dict], output_path: str):
-    print(f"Writing ASS subtitles to {output_path}...")
+def write_ass(segments: list[dict], output_path: str, hook_end_time: float = 3.0):
+    print(f"Writing ASS subtitles to {output_path} (Hook animation active until {hook_end_time:.2f}s)...")
     ass_header = """[Script Info]
 Title: MVP Subtitles
 ScriptType: v4.00+
@@ -123,6 +123,7 @@ WrapStyle: 1
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Default,VT323,100,&H00FFFFE0,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,8,0,2,20,20,250,1
+Style: HookStyle,VT323,125,&H0000FFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,10,0,2,20,20,320,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
@@ -133,7 +134,12 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             start_str = format_time_ass(seg["start"])
             end_str = format_time_ass(seg["end"])
             text = seg["text"].replace("\n", " ")
-            f.write(f"Dialogue: 0,{start_str},{end_str},Default,,0,0,0,,{text}\n")
+            if seg["start"] < hook_end_time:
+                # Hiệu ứng Hook 3s đầu: Chữ to 125px màu Vàng, Pop-in zoom nảy mượt mà
+                animated_text = f"{{\\fad(100,100)\\t(0,180,\\fscx125\\fscy125)\\t(180,350,\\fscx100\\fscy100)}}{text}"
+                f.write(f"Dialogue: 0,{start_str},{end_str},HookStyle,,0,0,0,,{animated_text}\n")
+            else:
+                f.write(f"Dialogue: 0,{start_str},{end_str},Default,,0,0,0,,{text}\n")
 
 def get_duration(filename):
     cmd = ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", filename]
@@ -246,14 +252,28 @@ async def main():
         final_bg = seamless_bg
         
     # Đọc script từ current_script.json nếu có
+    hook_text = ""
+    body_text = ""
+    ending_text = ""
     script_text = DEFAULT_TEXT
+    tts_text = DEFAULT_TEXT
+    
     if os.path.exists(SCRIPT_FILE):
         try:
             with open(SCRIPT_FILE, "r", encoding="utf-8") as f:
                 data = json.load(f)
-                script_text = data.get("full_script", DEFAULT_TEXT)
+                hook_text = data.get("hook", "").strip()
+                body_text = data.get("body", "").strip()
+                ending_text = data.get("ending", "").strip()
+                if hook_text and body_text:
+                    # Chèn 300ms nghỉ giữa Hook và Body
+                    tts_text = f"{hook_text} ... {body_text} {ending_text}"
+                    script_text = f"{hook_text} {body_text} {ending_text}"
+                else:
+                    script_text = data.get("full_script", DEFAULT_TEXT)
+                    tts_text = script_text
                 print(f"\n📖 Đã tải kịch bản AI từ {SCRIPT_FILE}:")
-                print(f"   \"{script_text[:60]}...\"")
+                print(f"   Hook: \"{hook_text}\"")
         except Exception as e:
             print(f"Không thể đọc {SCRIPT_FILE}: {e}")
 
@@ -262,12 +282,25 @@ async def main():
         ass_file = f"subtitle_{v['name']}.ass"
         video_file = f"output_test_{v['name']}_sub.mp4"
         
-        # Luôn tạo audio mới theo kịch bản hiện tại
-        await generate_tts(script_text, v['voice'], v['rate'], audio_file)
+        # Luôn tạo audio mới theo kịch bản hiện tại (+18%, -5Hz, 300ms pause)
+        await generate_tts(tts_text, v['voice'], v['rate'], v['pitch'], audio_file)
             
         segments = generate_segments(audio_file, original_script=script_text, model_size="base")
         
-        write_ass(segments, ass_file)
+        # Xác định thời điểm kết thúc Hook để áp dụng animation
+        hook_word_count = len(hook_text.split()) if hook_text else 0
+        hook_end_time = 3.0
+        word_counter = 0
+        for seg in segments:
+            words_in_seg = len(seg["text"].split())
+            word_counter += words_in_seg
+            if word_counter <= hook_word_count:
+                hook_end_time = max(hook_end_time, seg["end"])
+            elif hook_word_count > 0 and word_counter - words_in_seg < hook_word_count:
+                hook_end_time = max(hook_end_time, seg["end"])
+                break
+        
+        write_ass(segments, ass_file, hook_end_time=hook_end_time)
         render_video(audio_file, video_file, ass_file, final_bg, music_file=DEFAULT_MUSIC)
 
 if __name__ == "__main__":
