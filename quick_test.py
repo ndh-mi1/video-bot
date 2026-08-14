@@ -66,6 +66,58 @@ def align_script_with_whisper(original_script: str, whisper_words: list[dict]) -
 
     return aligned
 
+def split_words_into_smart_chunks(aligned_words: list[dict], max_words_per_chunk: int = 4) -> list[list[dict]]:
+    """
+    Chia cụm từ (chunking) thông minh:
+    1. Gom các từ theo từng câu riêng biệt (ngắt theo dấu ., !, ?, ;, :).
+    2. Tuyệt đối không để câu mới dính vào đuôi câu cũ.
+    3. Chia đều các câu dài thành các cụm 3-4 từ cân đối, không để sót cụm 1 từ đơn lẻ.
+    """
+    sentence_endings = ('.', '!', '?', ';', ':', '...')
+    
+    # Gom từ theo từng câu
+    sentences = []
+    curr_sentence = []
+    for w in aligned_words:
+        curr_sentence.append(w)
+        text = w["text"].strip()
+        if any(text.endswith(p) for p in sentence_endings):
+            sentences.append(curr_sentence)
+            curr_sentence = []
+    if curr_sentence:
+        sentences.append(curr_sentence)
+        
+    # Chia nhỏ từng câu thành các cụm 3-4 từ cân xứng
+    final_chunks = []
+    for s in sentences:
+        s_len = len(s)
+        if s_len <= 4:
+            final_chunks.append(s)
+        else:
+            i = 0
+            while i < s_len:
+                remaining = s_len - i
+                if remaining <= 4:
+                    final_chunks.append(s[i:])
+                    break
+                elif remaining == 5: # 3 + 2
+                    final_chunks.append(s[i:i+3])
+                    final_chunks.append(s[i+3:])
+                    break
+                elif remaining == 6: # 3 + 3
+                    final_chunks.append(s[i:i+3])
+                    final_chunks.append(s[i+3:])
+                    break
+                elif remaining == 7: # 4 + 3
+                    final_chunks.append(s[i:i+4])
+                    final_chunks.append(s[i+4:])
+                    break
+                else: # >= 8
+                    final_chunks.append(s[i:i+4])
+                    i += 4
+                    
+    return final_chunks
+
 def generate_segments(audio_path: str, original_script: str, model_size: str = "base", max_words_per_chunk: int = 4) -> list[dict]:
     print(f"Loading Whisper model '{model_size}' for word-by-word alignment...")
     model = whisper.load_model(model_size)
@@ -79,16 +131,8 @@ def generate_segments(audio_path: str, original_script: str, model_size: str = "
             
     aligned_words = align_script_with_whisper(original_script, whisper_words)
     
-    # Chia danh sách từ thành từng cụm (chunks) từ 3-4 từ
-    chunks = []
-    curr = []
-    for w in aligned_words:
-        curr.append(w)
-        if len(curr) >= max_words_per_chunk:
-            chunks.append(curr)
-            curr = []
-    if curr:
-        chunks.append(curr)
+    # Chia cụm từ thông minh theo ranh giới câu
+    chunks = split_words_into_smart_chunks(aligned_words, max_words_per_chunk=max_words_per_chunk)
         
     events = []
     for chunk in chunks:
