@@ -233,8 +233,9 @@ class ReviewRequestHandler(BaseHTTPRequestHandler):
 
     def log_message(self, format, *args):
         # Giảm bớt log rác polling trên console
-        if "/api/generate/status" in args[0] or "/api/items" in args[0]:
-            return
+        if args and isinstance(args[0], str):
+            if "/api/generate/status" in args[0] or "/api/items" in args[0]:
+                return
         super().log_message(format, *args)
 
     def _send_json(self, data: dict, status_code: int = 200):
