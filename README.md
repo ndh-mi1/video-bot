@@ -81,11 +81,34 @@ python main.py --candidate-id <id>
 python main.py --music assets/music/track_daily_beetle.mp3
 ```
 
+### 4. Tự Động Hóa Hàng Ngày (Windows Task Scheduler — Milestone 7)
+
+Cài đặt để mỗi sáng (ví dụ 07:00 AM) máy tính tự động cào tin mới, viết kịch bản, và render video sẵn vào `output/pending_review/`:
+
+```bash
+# 1. Đăng ký lịch chạy tự động lúc 07:00 sáng mỗi ngày
+python scheduler.py setup --time 07:00
+
+# Hoặc click đúp chuột vào file: setup_scheduler.bat
+
+# 2. Xem trạng thái lịch chạy Windows Task Scheduler
+python scheduler.py status
+
+# 3. Chạy thử nghiệm ngay lập tức (Test Run)
+python scheduler.py run-now
+
+# 4. Hủy bỏ lịch chạy tự động
+python scheduler.py remove
+# Hoặc click đúp chuột vào file: remove_scheduler.bat
+```
+
+* 📝 Nhật ký mỗi phiên chạy tự động được lưu trữ chi tiết tại: `logs/daily_runner.log`.
+
 ---
 
-### 4. Chạy Kiểm Thử Tự Động (Unit Tests)
+### 5. Chạy Kiểm Thử Tự Động (Unit Tests)
 
-Dự án tích hợp bộ test tự động đầy đủ 22 test cases:
+Dự án tích hợp bộ test tự động đầy đủ **28 test cases**:
 
 ```bash
 python -m unittest discover tests
@@ -106,6 +129,8 @@ video-bot/
 │   ├── candidates.json              # Kho tin tức giáo dục đã crawl sạch
 │   ├── current_script.json          # Kịch bản AI mới nhất
 │   └── processed.json               # Lưu vết ID các bài đã xử lý (chống trùng)
+├── logs/
+│   └── daily_runner.log             # Nhật ký chạy tự động hàng ngày (M7)
 ├── output/
 │   ├── pending_review/              # Video vừa tạo, chờ duyệt trên Web
 │   ├── approved/                    # Video đã duyệt, sẵn sàng đăng TikTok/Shorts
@@ -114,7 +139,8 @@ video-bot/
 │   ├── test_news.py                 # 4 tests cho Crawler & Schema
 │   ├── test_script.py               # 7 tests cho Gemini Script & Fact-check
 │   ├── test_pipeline.py             # 6 tests cho Orchestrator, Lock, Validation
-│   └── test_review.py               # 5 tests cho Review Studio & State Transitions
+│   ├── test_review.py               # 5 tests cho Review Studio & State Transitions
+│   └── test_scheduler.py            # 6 tests cho Daily Automation & Task Scheduler
 ├── web/                             # Giao diện Web Review Studio
 │   ├── index.html                   # HTML layout 3 cột tối ưu
 │   ├── style.css                    # Dark Mode CSS gọn gàng, vừa vặn màn hình
@@ -124,6 +150,11 @@ video-bot/
 ├── quick_test.py                    # Engine TTS, Subtitle Highlight & Render
 ├── main.py                          # Nhạc trưởng Full Pipeline Orchestrator (M5)
 ├── review_server.py                 # Web Server Localhost Review Studio (M6)
+├── scheduler.py                     # Quản lý Windows Task Scheduler CLI (M7)
+├── run_daily.bat                    # Script chạy ngầm hàng ngày (Batch)
+├── run_daily.ps1                    # Script chạy ngầm hàng ngày (PowerShell)
+├── setup_scheduler.bat              # File 1-click cài đặt lịch chạy
+├── remove_scheduler.bat             # File 1-click hủy lịch chạy
 └── README.md                        # Tài liệu hướng dẫn sử dụng
 ```
 

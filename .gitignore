@@ -10,3 +10,4 @@ data/current_script.json
 data/script_*.json
 output/
 .pipeline.lock
+logs/

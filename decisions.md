@@ -95,6 +95,18 @@
 - **One-Click Live Generation:** Tích hợp endpoint `POST /api/generate` để kích hoạt `main.py` chạy ngầm trực tiếp từ nút bấm trên web kèm popup theo dõi tiến trình.
 - **Unit Test Suite:** Triển khai 5 unit tests tại `tests/test_review.py` (nâng tổng số test cases của dự án lên 22 tests pass 100%).
 
+## 2026-08-14 — Milestone 7 (Daily Automation — Windows Task Scheduler)
+
+- **Daily Schedule:** Mặc định tự động kích hoạt vào **07:00 AM** mỗi ngày.
+- **Execution Mechanism:** Sử dụng `schtasks.exe` của Windows gọi file runner `run_daily.bat` (hoặc `run_daily.ps1`). Runner tự kích hoạt `.venv` và gọi `python main.py --force-crawl`.
+- **Catch-up Safety:** Nếu máy tính tắt lúc 07:00 AM, Windows sẽ chạy ngay khi người dùng bật máy.
+- **Rotated Daily Logging:** Ghi toàn bộ nhật ký phiên chạy (timestamp, số bài cào được, video render thành công/thất bại) vào `logs/daily_runner.log`.
+- **CLI & 1-Click Utilities:**
+  - `python scheduler.py status / setup / remove / run-now`
+  - `setup_scheduler.bat` & `remove_scheduler.bat` tiện lợi cho người dùng Windows không chuyên terminal.
+- **Unit Test Suite:** Triển khai 6 unit tests tại `tests/test_scheduler.py` (nâng tổng số test cases của dự án lên 28 tests pass 100%).
+
+
 
 
 
