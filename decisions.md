@@ -32,4 +32,15 @@
 - Deduplication: `data/processed.json` tracks processed candidate IDs.
 - Error handling: Try/except with retry up to 2 times, graceful exit when candidates run out.
 - Unit test suite implemented at `tests/test_script.py` (7 test cases).
+- **Backlog Finding**: Phát hiện 2/3 candidate crawl được từ RSS bị trùng chủ đề (khác URL/tiêu đề nhưng cùng nói về sự kiện thi lại tại Tuyên Quang). Quyết định: Đưa vào backlog cần xây dựng thêm module kiểm tra trùng lặp chủ đề (Topic Clustering / Semantic Deduplication) ở Milestone 6/7.
+
+## 2026-08-14 — Optimization Phase B1 (Audio & Music Mixing)
+
+- Kho nhạc nền: Đã tạo `assets/music/` chứa 3 track miễn phí (lo-fi, acoustic, ambient).
+- Track mặc định: `track_lofi_beat.mp3` (lo-fi chill, tempo vừa, phù hợp video tin tức).
+- Cơ chế trộn âm thanh: Voice 100% volume, Background Music 10% volume (`amix` filter).
+- Hiệu ứng âm thanh: Fade in 1.0s ở đầu video và Fade out 1.0s ở cuối video cho nhạc nền.
+- Nâng cấp chất lượng: Chuyển đổi toàn bộ output audio sang chuẩn **Stereo 44.1kHz** (AAC 192kbps).
+
+
 

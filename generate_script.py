@@ -105,13 +105,13 @@ Nhiệm vụ của bạn là viết một kịch bản video ngắn (30-45 giây
 
 QUY TẮC AN TOÀN BẮT BUỘC (FACT-CHECKING):
 1. CHỈ được dùng số liệu, tên người, tên địa danh, ngày tháng CÓ TRONG NỘI DUNG TÓM TẮT GỐC trên.
-2. TUYỆT ĐỐI KHÔNG tự thêm, phóng đại hay suy diễn bất kỳ thông tin nào không có trong nguồn.
+2. TUYỆT ĐỐI KHÔNG tự thêm, phóng đại hay suy diễn bất kỳ ngữ cảnh/thông tin nào ngoài nguồn dù là chi tiết nhỏ nhất (ví dụ không tự thêm 'trên mạng', 'trên mạng xã hội' nếu bài viết gốc không nhắc tới).
 3. TUYỆT ĐỐI KHÔNG sao chép nguyên văn (>10 từ liên tiếp). Hãy diễn đạt lại bằng văn phong nói tự nhiên, gần gũi với học sinh, sinh viên.
 
 QUY CHUẨN CẤU TRÚC KỊCH BẢN:
 - Hook (3 giây đầu): Câu mở đầu giật gân, cuốn hút, đánh trúng tâm lý người xem.
 - Body (20-30 giây): Diễn giải 2-3 ý chính rõ ràng, rành mạch.
-- Ending (3-5 giây): Câu hỏi mở hoặc kêu gọi tương tác (ví dụ: bình luận, chia sẻ).
+- Ending (3-5 giây): Đa dạng hóa câu kêu gọi tương tác, TRÁNH lặp đi lặp lại cụm từ 'để lại bình luận'. Hãy linh hoạt sử dụng các cách như: đặt câu hỏi thăm dò quan điểm, dự đoán diễn biến, kêu gọi thả tim, chia sẻ cho bạn bè cùng lớp, hoặc follow kênh để theo dõi tin tiếp theo.
 - Tổng số từ của toàn bộ kịch bản (full_script) PHẢI nằm trong khoảng từ 80 đến 130 từ.
 
 YÊU CẦU ĐẦU RA:

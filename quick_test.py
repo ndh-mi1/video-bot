@@ -164,9 +164,49 @@ def create_seamless_loop(input_file, output_file, fade_duration=1.0):
     ]
     subprocess.run(cmd, check=True)
 
-def render_video(audio_input, video_output, ass_file, bg_file):
+DEFAULT_MUSIC = os.path.join("assets", "music", "track_carefree_acoustic.mp3")
+
+def mix_audio(voice_path, music_path, output_path, music_volume=0.10):
+    """
+    Trộn giọng đọc (100%) và nhạc nền (8-15%), kèm fade in 1s đầu và fade out 1s cuối.
+    Nâng chất lượng âm thanh lên Stereo 44.1kHz.
+    """
+    duration = get_duration(voice_path)
+    fade_out_start = max(0.0, duration - 1.0)
+    
+    filter_complex = (
+        f"[1:a]aloop=loop=-1:size=2e+09,atrim=0:{duration},"
+        f"volume={music_volume},"
+        f"afade=t=in:st=0:d=1.0,afade=t=out:st={fade_out_start}:d=1.0[music];"
+        f"[0:a]volume=1.0[voice];"
+        f"[voice][music]amix=inputs=2:duration=first:dropout_transition=2[aout]"
+    )
+    
+    cmd = [
+        "ffmpeg", "-y",
+        "-i", voice_path,
+        "-i", music_path,
+        "-filter_complex", filter_complex,
+        "-map", "[aout]",
+        "-c:a", "aac",
+        "-b:a", "192k",
+        "-ar", "44100",
+        "-ac", "2",
+        output_path
+    ]
+    print(f"Mixing audio: Voice (100%) + Music ({int(music_volume*100)}%) -> {output_path}...")
+    subprocess.run(cmd, check=True)
+
+def render_video(audio_input, video_output, ass_file, bg_file, music_file=DEFAULT_MUSIC):
     print(f"Rendering video {video_output}...")
     safe_ass_file = ass_file.replace("\\", "/")
+    
+    final_audio = audio_input
+    if music_file and os.path.exists(music_file):
+        base_name = os.path.splitext(os.path.basename(audio_input))[0]
+        mixed_audio = f"mixed_{base_name}.m4a"
+        mix_audio(audio_input, music_file, mixed_audio, music_volume=0.10)
+        final_audio = mixed_audio
     
     vf_arg = f"scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,subtitles={safe_ass_file}:fontsdir=."
     
@@ -176,12 +216,14 @@ def render_video(audio_input, video_output, ass_file, bg_file):
     cmd = [
         "ffmpeg", "-y",
         *input_args,
-        "-i", audio_input,
+        "-i", final_audio,
         "-vf", vf_arg,
         "-c:v", "libx264",
         "-tune", "stillimage",
         "-c:a", "aac",
         "-b:a", "192k",
+        "-ar", "44100",
+        "-ac", "2",
         "-pix_fmt", "yuv420p",
         "-shortest",
         video_output
@@ -226,7 +268,7 @@ async def main():
         segments = generate_segments(audio_file, original_script=script_text, model_size="base")
         
         write_ass(segments, ass_file)
-        render_video(audio_file, video_file, ass_file, final_bg)
+        render_video(audio_file, video_file, ass_file, final_bg, music_file=DEFAULT_MUSIC)
 
 if __name__ == "__main__":
     asyncio.run(main())
