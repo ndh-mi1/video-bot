@@ -37,7 +37,7 @@ from quick_test import (
 
 LOCK_FILE = ".pipeline.lock"
 DEFAULT_OUTPUT_DIR = os.path.join("output", "pending_review")
-DEFAULT_MUSIC = os.path.join("assets", "music", "track_carefree_acoustic.mp3")
+DEFAULT_MUSIC = os.path.join("assets", "music", "track_daily_beetle.mp3")
 DEFAULT_BG = "test_background.mp4"
 
 VOICE_CONFIGS = {

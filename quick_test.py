@@ -13,6 +13,7 @@ SCRIPT_FILE = os.path.join("data", "current_script.json")
 
 DEFAULT_TEXT = "Chào các bạn! Hôm nay chúng ta có tin tức giáo dục mới nhất. Bộ Giáo dục vừa công bố cấu trúc đề thi tốt nghiệp THPT năm nay với nhiều thay đổi. Các môn tự nhiên sẽ tập trung vào vận dụng thực tiễn thay vì học thuộc lòng."
 BACKGROUND_VIDEO = "test_background.mp4"
+DEFAULT_MUSIC = os.path.join("assets", "music", "track_daily_beetle.mp3")
 
 VOICES = [
     {"name": "nam", "voice": "vi-VN-NamMinhNeural", "rate": "+18%", "pitch": "-5Hz"},

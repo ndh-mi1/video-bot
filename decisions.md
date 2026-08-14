@@ -79,6 +79,12 @@
 - **Timeout Protection:** FFmpeg render timeout 180s, Whisper timeout 120s.
 - **Unit Test Suite:** Triển khai bộ test tự động tại `tests/test_pipeline.py` (6 test cases).
 
+## 2026-08-14 — Asset & Audio Refinement
+
+- **Background Video:** Cập nhật video nền mới, loại bỏ hoàn toàn track âm thanh gốc (`-an`), tái tạo `seamless_test_background.mp4` với crossfade loop 1.0s (độ dài 9.0s).
+- **Default Music Track:** Chuyển đổi nhạc nền mặc định trong cả `main.py` và `quick_test.py` sang `assets/music/track_daily_beetle.mp3` (giai điệu vui tươi, năng động, phong cách giải thích kiến thức).
+
+
 
 
 
