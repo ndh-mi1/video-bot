@@ -267,23 +267,26 @@ async def run_pipeline(args):
         music_file = args.music if args.music and os.path.exists(args.music) else DEFAULT_MUSIC
         mix_audio(voice_mp3_path, music_file, audio_mixed_path, music_volume=0.10)
 
-        # 6. Đồng bộ Phụ đề (Whisper + Smart Word-by-Word Highlight)
-        print("\n📝 [Bước 5/6] Đang căn chỉnh phụ đề bằng Whisper & tạo ASS karaoke...")
+        # 6. Đồng bộ Phụ đề & Bố cục Đồ họa (Visual Composition Engine)
+        print("\n📝 [Bước 5/6] Đang sinh Visual Plan đa tầng & tạo ASS composed...")
         segments = generate_segments(voice_mp3_path, original_script=script_clean_text, model_size="base")
         
-        # Tính toán thời điểm kết thúc Hook để áp dụng Animation Pop-in Zoom
-        hook_words = len(script_data['hook'].split())
-        hook_end_time = 3.0
-        w_count = 0
-        for seg in segments:
-            w_count += len(seg["text"].split())
-            if w_count <= hook_words:
-                hook_end_time = max(hook_end_time, seg["end"])
-            elif hook_words > 0 and w_count - len(seg["text"].split()) < hook_words:
-                hook_end_time = max(hook_end_time, seg["end"])
-                break
+        from visual_composer import generate_visual_plan, build_composed_ass
+        audio_dur = get_duration(audio_mixed_path)
+        visual_plan = generate_visual_plan(
+            script_data=script_data,
+            word_segments=segments,
+            duration=audio_dur,
+            channel_handle="@GiaoDuc24h",
+            category_title="🔴 BẢN TIN GIÁO DỤC"
+        )
 
-        write_ass(segments, subtitle_ass_path, hook_end_time=hook_end_time)
+        # Lưu vết visual_plan.json trong gói sản phẩm
+        visual_plan_file = os.path.join(temp_dir, "visual_plan.json")
+        with open(visual_plan_file, "w", encoding="utf-8") as f:
+            json.dump(visual_plan.to_dict(), f, ensure_ascii=False, indent=2)
+
+        build_composed_ass(visual_plan, segments, script_data, subtitle_ass_path)
 
         # 7. Render Video & Kiểm định Chất lượng (Video Engine & Validation)
         print("\n🎥 [Bước 6/6] Đang render video hoàn chỉnh...")

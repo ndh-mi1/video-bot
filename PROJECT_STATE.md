@@ -21,6 +21,7 @@ Milestones completed:
   ✅ Milestone 5 — Full Pipeline Orchestrator (Single Entrypoint main.py + Atomic Build/Move + Lock + Validation + Tests)
   ✅ Milestone 6 — Review Queue & Web Studio (review_server.py + Web GUI 3 cột + HTTP 206 Streaming + 1-Click Approve/Reject/Generate + Tests)
   ✅ Milestone 7 — Daily Automation (Windows Task Scheduler CLI + Batch/PowerShell Runner + Daily Log + Tests)
+  ✅ Phase C — Dynamic Visual Composition (6-Layer Engine visual_composer.py + Top Badge + Progress Bar + Watermark + Dynamic Stat Card + Tests)
 
 Next Milestone: Milestone 8 — Multi-Source Expansion (GitHub Trending & Weird Facts)
 Status: READY TO START
@@ -54,7 +55,7 @@ video-bot/
 ├── logs/
 │   └── daily_runner.log            # Nhật ký tự động chạy hàng ngày (M7)
 ├── output/
-│   ├── pending_review/             # Video chờ duyệt (M5/M6)
+│   ├── pending_review/             # Video chờ duyệt (M5/M6/Phase C)
 │   ├── approved/                   # Video đã duyệt, sẵn sàng xuất bản (M6)
 │   └── rejected/                   # Video bị từ chối do nội dung không đạt (M6)
 ├── tests/
@@ -62,7 +63,8 @@ video-bot/
 │   ├── test_script.py              # 7 unit tests cho Milestone 4 (LLM, Fact-checking, Anti-plagiarism)
 │   ├── test_pipeline.py            # 6 unit tests cho Milestone 5 (Orchestrator, Lock, Validation, Dry-run)
 │   ├── test_review.py              # 5 unit tests cho Milestone 6 (Review Studio, Approve, Reject, Streaming)
-│   └── test_scheduler.py           # 6 unit tests cho Milestone 7 (Daily Automation, Task Scheduler)
+│   ├── test_scheduler.py           # 6 unit tests cho Milestone 7 (Daily Automation, Task Scheduler)
+│   └── test_visual_composer.py     # 4 unit tests cho Phase C (Visual Composition, Elements, Collision)
 ├── web/
 │   ├── index.html                  # Giao diện Web Review Studio (Dark Mode 3 cột)
 │   ├── style.css                   # Phong cách giao diện hiện đại, responsive
@@ -70,16 +72,17 @@ video-bot/
 ├── .env.example                    # Mẫu cấu hình biến môi trường
 ├── .env                            # Chứa GEMINI_API_KEY & cấu hình local
 ├── .gitignore                      # Bỏ qua venv, cache, output/, lock, logs và media
-├── decisions.md                    # Nhật ký toàn bộ quyết định kỹ thuật từ M1 -> M7
+├── decisions.md                    # Nhật ký toàn bộ quyết định kỹ thuật từ M1 -> Phase C
 ├── fetch_news.py                   # Module cào tin tức giáo dục RSS (M3)
 ├── generate_script.py              # Module sinh kịch bản Gemini an toàn (M4)
 ├── implementation_plan.md          # Lộ trình dài hạn của dự án
 ├── main.py                         # Nhạc trưởng Full Pipeline Orchestrator 1 chạm (M5)
 ├── PROJECT_STATE.md                # Bản chụp trạng thái và kiến trúc dự án
-├── quick_test.py                   # Engine TTS, Subtitle Highlight, Music Mix & Render
+├── quick_test.py                   # Engine TTS, Subtitle Highlight, Visual Elements & Render
 ├── requirements.txt                # Danh sách thư viện Python
 ├── review_server.py                # Web Server & REST API Review Studio (M6)
 ├── scheduler.py                    # Trình quản lý Windows Task Scheduler (M7)
+├── visual_composer.py              # Dynamic Visual Composition Engine (Phase C)
 ├── run_daily.bat                   # Runner hàng ngày (Batch)
 ├── run_daily.ps1                   # Runner hàng ngày (PowerShell)
 ├── setup_scheduler.bat             # 1-click cài đặt lịch chạy tự động
@@ -94,26 +97,23 @@ video-bot/
 
 ## D. What Has Been Built & Validated
 
-### 1. Daily Automation & Scheduler (`scheduler.py` + `run_daily.bat`)
+### 1. Dynamic Visual Composition Engine (`visual_composer.py`)
+- **6-Layer Z-Index Architecture:** Category Badge đỉnh video (`🔴 BẢN TIN GIÁO DỤC`), Smooth Bottom Progress Bar chạy theo timecode, Channel Watermark mờ (`@GiaoDuc24h`), Hook Intro Zoom nảy 125px màu Vàng, Subtitle Karaoke Highlight, và Dynamic Stat Callout Box nổi bật số liệu (điểm số, số lượng thí sinh).
+- **Collision Avoidance:** Tự động né Hook 3s đầu và bảo vệ Safe Zone không đè phụ đề.
+- **Hardware-Accelerated ASS:** Render nhanh, mượt mà, không tốn RAM.
+
+### 2. Daily Automation & Scheduler (`scheduler.py` + `run_daily.bat`)
 - **Tự Động Hóa 07:00 Sáng:** Tích hợp với Windows Task Scheduler qua `schtasks.exe` để tự động đánh thức hệ thống cào tin và render video mỗi ngày.
 - **Catch-up Auto Run:** Tự động kích hoạt ngay khi người dùng bật máy tính nếu bỏ lỡ khung giờ 07:00 sáng.
-- **CLI & 1-Click Utilities:** Lệnh `python scheduler.py status / setup / remove / run-now` kèm các file `.bat` 1 chạm.
 - **Audit Logging:** Ghi nhận toàn bộ tiến trình vào `logs/daily_runner.log`.
 
-### 2. Web Review Studio (`review_server.py` + `web/`)
+### 3. Web Review Studio (`review_server.py` + `web/`)
 - **Giao diện Localhost:** Chạy tại `http://localhost:5000`, thiết kế 3 cột trực quan (Danh sách ➔ Player TikTok 9:16 ➔ Bảng Fact-Checking đối chiếu song song bài báo gốc vs kịch bản AI).
 - **HTTP 206 Partial Content:** Cho phép tua/phát video mượt mà trên mọi trình duyệt.
 - **Workflow Duyệt 1 chạm:** Chuyển đổi trạng thái nguyên tử giữa `pending_review/`, `approved/`, `rejected/`, cập nhật metadata vào `script.json`.
-- **Live Trigger:** Nút ⚡ "Tạo video mới" gọi trực tiếp `main.py` từ web kèm theo dõi trạng thái.
-
-### 3. Full Pipeline Orchestration (`main.py`)
-- **Single Entrypoint:** Lệnh duy nhất `python main.py` chạy toàn bộ chuỗi từ cào tin ➔ chọn tin ➔ sinh script ➔ TTS ➔ Subtitle highlight ➔ Music mix ➔ Render video.
-- **Atomic Build & Quality Gate:** Quá trình build diễn ra trong `.temp_<id>/`, kiểm định kỹ thuật `validate_video()` trước khi move sang `output/pending_review/`.
-- **Transaction-Safe Record:** `processed.json` chỉ được ghi khi video đã đóng gói an toàn.
-- **Concurrency Lock:** File lock `.pipeline.lock` chống xung đột.
 
 ### 4. Automated Test Suite
-- Toàn bộ **28/28 tests** trong `tests/` pass 100%.
+- Toàn bộ **32/32 tests** trong `tests/` pass 100%.
 
 ---
 

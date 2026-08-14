@@ -1,7 +1,7 @@
 # Task Status & Milestone Tracking
 
 ## Current State
-- **Current Milestone**: Milestone 7 — Daily Automation (COMPLETED — TECHNICAL & INTEGRATION VALIDATION PASSED)
+- **Current Milestone**: Phase C — Dynamic Visual Composition Engine (COMPLETED — TECHNICAL & INTEGRATION VALIDATION PASSED)
 - **Next Milestone**: Milestone 8 — Multi-Source (GitHub Trending & Weird Facts) (NOT STARTED)
 
 ## Milestone Breakdown
@@ -13,6 +13,7 @@
 - [x] **Milestone 5 — Full Pipeline Orchestrator**: Unify all modules into a single entrypoint command (`main.py`) + atomic build & move + video validation + file lock + unit test suite (`tests/test_pipeline.py`).
 - [x] **Milestone 6 — Review Queue (Web Studio)**: Localhost Web Review Studio (`review_server.py` + `web/`) with vertical TikTok player, side-by-side fact-checking, 1-click Approve/Reject, live trigger generation, HTTP 206 streaming + unit test suite (`tests/test_review.py`).
 - [x] **Milestone 7 — Daily Automation**: Windows Task Scheduler manager (`scheduler.py`) + batch & PowerShell daily runner (`run_daily.bat`, `run_daily.ps1`) + daily logging (`logs/daily_runner.log`) + 1-click setup & remove + unit test suite (`tests/test_scheduler.py`).
+- [x] **Phase C — Dynamic Visual Composition**: 6-layer Visual Composition Engine (`visual_composer.py`) + Category Header Badge (`🔴 BẢN TIN GIÁO DỤC`) + Smooth Bottom Progress Bar + Channel Watermark (`@GiaoDuc24h`) + Auto Stat Callout Card (Whisper timestamps alignment) + Unit test suite (`tests/test_visual_composer.py`).
 - [ ] **Milestone 8 — Multi-Source**: Expand to GitHub, Weird facts.
 - [ ] **Milestone 9 — Analytics**: Track video performance manually.
 

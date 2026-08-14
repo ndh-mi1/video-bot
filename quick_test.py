@@ -346,20 +346,14 @@ async def main():
             
         segments = generate_segments(audio_file, original_script=script_text, model_size="base")
         
-        # Xác định thời điểm kết thúc Hook để áp dụng animation
-        hook_word_count = len(hook_text.split()) if hook_text else 0
-        hook_end_time = 3.0
-        word_counter = 0
-        for seg in segments:
-            words_in_seg = len(seg["text"].split())
-            word_counter += words_in_seg
-            if word_counter <= hook_word_count:
-                hook_end_time = max(hook_end_time, seg["end"])
-            elif hook_word_count > 0 and word_counter - words_in_seg < hook_word_count:
-                hook_end_time = max(hook_end_time, seg["end"])
-                break
+        audio_duration = get_duration(audio_file)
         
-        write_ass(segments, ass_file, hook_end_time=hook_end_time)
+        # Tạo Visual Plan đa tầng & Biên dịch ASS hoàn chỉnh
+        from visual_composer import generate_visual_plan, build_composed_ass
+        script_info = {"hook": hook_text, "body": body_text, "ending": ending_text}
+        v_plan = generate_visual_plan(script_info, segments, duration=audio_duration)
+        build_composed_ass(v_plan, segments, script_info, ass_file)
+        
         render_video(audio_file, video_file, ass_file, final_bg, music_file=DEFAULT_MUSIC)
 
 if __name__ == "__main__":
