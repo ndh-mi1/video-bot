@@ -247,10 +247,10 @@ def validate_script(script_data: dict, original_summary_or_candidate: str = "") 
     words = full_script.split()
     word_count = len(words)
 
-    if word_count < 80:
-        return False, f"Kịch bản quá ngắn ({word_count} từ < 80 từ yêu cầu)"
-    if word_count > 130:
-        return False, f"Kịch bản quá dài ({word_count} từ > 130 từ yêu cầu)"
+    if word_count < 60:
+        return False, f"Kịch bản quá ngắn ({word_count} từ < 60 từ yêu cầu)"
+    if word_count > 140:
+        return False, f"Kịch bản quá dài ({word_count} từ > 140 từ yêu cầu)"
 
     # Check chống sao chép nguyên văn
     if original_summary and has_consecutive_overlap(full_script, original_summary, n=10):

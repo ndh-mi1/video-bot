@@ -69,8 +69,8 @@ class TestScriptGeneration(unittest.TestCase):
         self.assertIn("quá ngắn", msg)
 
     def test_validate_script_too_long(self):
-        """Kiểm tra kịch bản > 130 từ bị bắt lỗi"""
-        long_words = ["từ"] * 140
+        """Kiểm tra kịch bản > 140 từ bị bắt lỗi"""
+        long_words = ["từ"] * 160
         long_obj = {
             "hook": "Hook",
             "body": "Body",

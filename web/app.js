@@ -181,7 +181,7 @@ function selectItem(item) {
   // Update Visual Storyboard Breakdown
   const visualSection = document.getElementById('visualBreakdownSection');
   const visualList = document.getElementById('visualScenesList');
-  const storyboard = item.visual_storyboard;
+  const storyboard = item.visual_storyboard || (item.scenes ? { scenes: item.scenes } : null);
 
   if (storyboard && storyboard.scenes && storyboard.scenes.length > 0) {
     visualSection.style.display = 'block';

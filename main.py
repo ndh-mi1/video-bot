@@ -219,6 +219,7 @@ async def run_pipeline(args):
         "body": script_result["body"],
         "ending": script_result["ending"],
         "full_script": script_result["full_script"],
+        "scenes": script_result.get("scenes", []),
         "word_count": len(script_result["full_script"].split()),
         "estimated_duration_sec": round(len(script_result["full_script"].split()) / 3.0, 1),
         "needs_review": True,
@@ -286,10 +287,17 @@ async def run_pipeline(args):
         # Tìm và ánh xạ hình ảnh minh họa từ cache / bài báo
         resolve_storyboard_assets(storyboard, candidate)
 
-        # Lưu vết visual_storyboard.json trong gói sản phẩm
+        # Cập nhật visual_storyboard và scenes vào script_data
+        script_data["visual_storyboard"] = storyboard.to_dict()
+        script_data["scenes"] = storyboard.to_dict().get("scenes", [])
+
+        # Lưu vết visual_storyboard.json & script.json đầy đủ trong gói sản phẩm
         storyboard_file = os.path.join(temp_dir, "visual_storyboard.json")
         with open(storyboard_file, "w", encoding="utf-8") as f:
             json.dump(storyboard.to_dict(), f, ensure_ascii=False, indent=2)
+
+        with open(script_json_path, "w", encoding="utf-8") as f:
+            json.dump(script_data, f, ensure_ascii=False, indent=2)
 
         build_composed_ass(storyboard, segments, script_data, subtitle_ass_path)
 

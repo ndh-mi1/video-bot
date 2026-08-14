@@ -373,8 +373,12 @@ def find_matching_local_asset(query: str) -> Optional[str]:
 def resolve_storyboard_assets(storyboard, candidate: Optional[dict] = None):
     """
     Duyệt toàn bộ Visual Storyboard và tự động trích xuất + chấm điểm ảnh từ bài báo nguồn.
-    Gán visual.asset_path và visual.provenance chuẩn xác.
+    Đảm bảo:
+    - Scene 2 (Explain/Context): Ưu tiên Ảnh bài báo / Ảnh tư liệu thực thể / Hero image.
+    - Scene 3 (Evidence/Data): Ưu tiên Ảnh chụp bằng chứng bài báo (Targeted Article Screenshot) + Stat Box.
     """
+    from visual_composer import VisualElement, Position
+
     article_candidates = []
     if candidate and candidate.get("url"):
         article_candidates = extract_article_assets(
@@ -383,24 +387,55 @@ def resolve_storyboard_assets(storyboard, candidate: Optional[dict] = None):
         )
 
     resolved_count = 0
-    for scene in storyboard.scenes:
+    used_asset_paths = set()
+
+    for idx, scene in enumerate(storyboard.scenes):
         entities = getattr(scene, "entities", [])
         intent = getattr(scene, "visual_intent", "identify_entity")
         
+        # Nếu Scene là phân cảnh nội dung chính (Scene 2, 3) mà chưa có visual image nào, tự động thêm
+        has_img = any(v.type in ("image", "screenshot", "curated_local", "article_image", "article_screenshot") for v in scene.visuals)
+        
+        if not has_img and scene.purpose in ("explain", "context", "emphasize_stat", "evidence") and scene.scene > 1:
+            v_start = round(scene.start + 0.3, 2)
+            v_end = round(max(v_start + 1.5, scene.end - 0.2), 2)
+            new_vis = VisualElement(
+                id=f"scene_{scene.scene}_auto_vis",
+                type="image" if scene.purpose != "emphasize_stat" else "screenshot",
+                asset_query=scene.text,
+                start=v_start,
+                end=v_end,
+                position=Position(x=540, y=800, align="center"),
+                scale=0.75,
+                animation_in="pop_zoom",
+                animation_out="fade",
+                layer=3
+            )
+            scene.visuals.append(new_vis)
+
+        # Xử lý gán asset cho từng visual element trong scene
         for vis in scene.visuals:
-            if vis.type in ("image", "screenshot", "logo", "illustration"):
+            if vis.type in ("image", "screenshot", "logo", "illustration", "curated_local", "article_image", "article_screenshot"):
+                # Nếu là Scene 3 (bằng chứng/số liệu), ưu tiên kích hoạt screenshot báo chí uy tín
+                target_intent = "show_document" if scene.scene >= 3 or scene.purpose == "emphasize_stat" else intent
+                
+                # Lọc bỏ các candidates đã dùng ở scene trước để tránh trùng lặp
+                available_candidates = [c for c in article_candidates if c.get("asset_url") not in used_asset_paths]
+
                 asset_path, v_type, score, prov = select_best_visual_for_scene(
                     scene_text=scene.text,
                     entities=entities,
-                    visual_intent=intent,
+                    visual_intent=target_intent,
                     asset_query=vis.asset_query or scene.text,
-                    article_candidates=article_candidates,
+                    article_candidates=available_candidates,
                     article_meta=candidate
                 )
+
                 if asset_path and os.path.exists(asset_path):
                     vis.asset_path = asset_path
                     vis.type = v_type
                     vis.style["provenance"] = prov
+                    used_asset_paths.add(prov.get("original_asset_url", asset_path))
                     resolved_count += 1
                 else:
                     vis.asset_path = None

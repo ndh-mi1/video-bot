@@ -85,7 +85,9 @@ class ReviewManager:
                                 "review_status": sdata.get("review_status", status_label),
                                 "reviewed_at": sdata.get("reviewed_at"),
                                 "reviewer_note": sdata.get("reviewer_note"),
-                                "rejection_reason": sdata.get("rejection_reason")
+                                "rejection_reason": sdata.get("rejection_reason"),
+                                "visual_storyboard": sdata.get("visual_storyboard"),
+                                "scenes": sdata.get("scenes")
                             })
                         except Exception as e:
                             print(f"Lỗi đọc {script_path}: {e}")
@@ -243,6 +245,7 @@ class ReviewRequestHandler(BaseHTTPRequestHandler):
         self.send_response(status_code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
         self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
         self.wfile.write(body)
@@ -349,6 +352,9 @@ class ReviewRequestHandler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(content)))
+            self.send_header("Cache-Control", "no-cache, no-store, must-revalidate")
+            self.send_header("Pragma", "no-cache")
+            self.send_header("Expires", "0")
             self.end_headers()
             self.wfile.write(content)
         except Exception as e:

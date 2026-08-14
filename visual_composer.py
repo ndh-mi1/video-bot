@@ -406,7 +406,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 
         elif elem.type in ("stat", "stat_box"):
             display_text = elem.text if elem.text else f"🎯 {elem.value} 🎯"
-            anim = "{\\pos(540,900)\\fad(150,150)\\t(0,180,\\fscx125\\fscy125)\\t(180,350,\\fscx100\\fscy100)}"
+            anim = "{\\pos(540,1080)\\fad(150,150)\\t(0,180,\\fscx120\\fscy120)\\t(180,350,\\fscx100\\fscy100)}"
             events.append(f"Dialogue: 3,{start_str},{end_str},StatCard,,0,0,0,,{anim}{display_text}\n")
 
     # 2. Render Subtitle Events (Trực tiếp từ generate_segments)
@@ -458,7 +458,7 @@ def render_storyboard_video(
     if storyboard:
         for sc in storyboard.scenes:
             for v in sc.visuals:
-                if v.type in ("image", "screenshot", "logo", "illustration") and v.asset_path and os.path.exists(v.asset_path):
+                if v.asset_path and os.path.exists(v.asset_path):
                     image_elements.append(v)
 
     is_bg_image = bg_file.lower().endswith((".png", ".jpg", ".jpeg"))
@@ -504,7 +504,7 @@ def render_storyboard_video(
             elif img_elem.position.align == "center_left":
                 pos_x = f"(1080-w)/2 - 80"
 
-            pos_y = 520
+            pos_y = 440
 
             # Filter: scale, pad viền trắng bo góc dày dặn, fade in 0.25s, fade out 0.25s
             filter_parts.append(

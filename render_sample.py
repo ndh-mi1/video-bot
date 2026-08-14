@@ -64,6 +64,13 @@ SAMPLE_SCRIPTS = {
                 "purpose": "emphasize_stat",
                 "visuals": [
                     {
+                        "type": "screenshot",
+                        "asset_query": "Bản tin chính thức xét tuyển Y Hà Nội",
+                        "position": "center",
+                        "scale": 0.75,
+                        "animation_in": "pop_zoom"
+                    },
+                    {
                         "type": "stat",
                         "value": "28,63 ĐIỂM",
                         "animation_in": "pop_zoom"
