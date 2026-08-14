@@ -210,7 +210,7 @@ def background_generate_worker():
     try:
         print("\n⚡ [API Generate] Bắt đầu chạy main.py tạo video mới...")
         cmd = [sys.executable, "main.py"]
-        res = subprocess.run(cmd, capture_output=True, text=True, timeout=240, cwd=BASE_DIR)
+        res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240, cwd=BASE_DIR)
         
         with gen_lock:
             gen_state["is_running"] = False
