@@ -38,30 +38,71 @@ from quick_test import (
 LOCK_FILE = ".pipeline.lock"
 DEFAULT_OUTPUT_DIR = os.path.join("output", "pending_review")
 DEFAULT_MUSIC = os.path.join("assets", "music", "track_daily_beetle.mp3")
-DEFAULT_BG = "test_background.mp4"
+DEFAULT_BG = os.path.join("assets", "backgrounds", "gradient", "gradient_orange_pink_animated.mp4")
 
 VOICE_CONFIGS = {
     "nam": {"voice": "vi-VN-NamMinhNeural", "rate": "+18%", "pitch": "-5Hz"},
     "nu": {"voice": "vi-VN-HoaiMyNeural", "rate": "+18%", "pitch": "-5Hz"}
 }
 
+def _is_pid_alive(pid: int) -> bool:
+    """Kiểm tra xem PID có đang thực sự chạy trên hệ điều hành hay không."""
+    if pid <= 0:
+        return False
+    try:
+        if sys.platform == "win32":
+            import ctypes
+            PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+            STILL_ACTIVE = 259
+            handle = ctypes.windll.kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+            if not handle:
+                return False
+            exit_code = ctypes.c_ulong()
+            ctypes.windll.kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code))
+            ctypes.windll.kernel32.CloseHandle(handle)
+            return exit_code.value == STILL_ACTIVE
+        else:
+            os.kill(pid, 0)
+            return True
+    except Exception:
+        return False
+
 class PipelineLock:
-    """Quản lý File Lock để chống xung đột khi 2 process chạy cùng lúc."""
+    """Quản lý File Lock để chống xung đột khi 2 process chạy cùng lúc, tự động gỡ lock chết."""
     def __init__(self, lock_path=LOCK_FILE):
         self.lock_path = lock_path
 
     def __enter__(self):
         if os.path.exists(self.lock_path):
+            is_stale = False
+            lock_pid = None
+            lock_time_str = "không rõ"
             try:
                 with open(self.lock_path, "r", encoding="utf-8") as f:
                     lock_info = json.load(f)
                 lock_pid = lock_info.get("pid")
-                lock_time = lock_info.get("timestamp")
-                print(f"⚠️ CẢNH BÁO: Pipeline đang bị khóa bởi Process PID {lock_pid} (từ lúc {lock_time}).")
-                print(f"Nếu process cũ đã dừng bất thường, hãy xóa file '{self.lock_path}' để tiếp tục.")
+                lock_time_str = lock_info.get("timestamp", "")
+                if lock_time_str:
+                    lock_dt = datetime.fromisoformat(lock_time_str)
+                    age_seconds = (datetime.now() - lock_dt).total_seconds()
+                    # Quá 10 phút -> Lock chết
+                    if age_seconds > 600:
+                        is_stale = True
+                if lock_pid and not _is_pid_alive(lock_pid):
+                    is_stale = True
             except Exception:
-                print(f"⚠️ CẢNH BÁO: File lock '{self.lock_path}' đang tồn tại.")
-            sys.exit(1)
+                is_stale = True
+
+            if is_stale:
+                print(f"🧹 [PipelineLock] Phát hiện lock chết từ PID {lock_pid} ({lock_time_str}). Tự động gỡ lock để tiếp tục...")
+                try:
+                    os.remove(self.lock_path)
+                except Exception:
+                    pass
+            else:
+                print(f"⚠️ CẢNH BÁO: Pipeline đang bị khóa bởi Process PID {lock_pid} (từ lúc {lock_time_str}).")
+                print(f"Nếu process cũ đã dừng bất thường, hãy xóa file '{self.lock_path}' để tiếp tục.")
+                sys.exit(1)
 
         lock_data = {
             "pid": os.getpid(),
@@ -194,37 +235,43 @@ async def run_pipeline(args):
     print(f"🔗 URL: {candidate.get('url')}")
 
     # 3. Sinh kịch bản AI & Kiểm duyệt (AI Script Engine)
-    print("\n🤖 [Bước 3/6] Đang gọi Gemini AI sinh kịch bản TikTok chuẩn an toàn...")
-    api_key = os.getenv("GEMINI_API_KEY")
-    model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
-    if not api_key:
-        print("❌ Lỗi: Chưa cấu hình GEMINI_API_KEY trong file .env!")
-        sys.exit(1)
+    if args.skip_llm and os.path.exists(CURRENT_SCRIPT_FILE):
+        print("\n🤖 [Bước 3/6] Bỏ qua gọi Gemini, sử dụng lại kịch bản có sẵn từ current_script.json...")
+        with open(CURRENT_SCRIPT_FILE, "r", encoding="utf-8") as f:
+            script_data = json.load(f)
+            candidate["id"] = script_data.get("candidate_id", candidate["id"])
+    else:
+        print("\n🤖 [Bước 3/6] Đang gọi Gemini AI sinh kịch bản TikTok chuẩn an toàn...")
+        api_key = os.getenv("GEMINI_API_KEY")
+        model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+        if not api_key:
+            print("❌ Lỗi: Chưa cấu hình GEMINI_API_KEY trong file .env!")
+            sys.exit(1)
 
-    script_result = generate_script_llm(candidate, model_name, api_key, max_retries=2)
-    is_valid, reason = validate_script(script_result, candidate)
-    if not is_valid:
-        print(f"❌ Kịch bản AI không đạt chuẩn chất lượng: {reason}")
-        sys.exit(1)
+        script_result = generate_script_llm(candidate, model_name, api_key, max_retries=2)
+        is_valid, reason = validate_script(script_result, candidate)
+        if not is_valid:
+            print(f"❌ Kịch bản AI không đạt chuẩn chất lượng: {reason}")
+            sys.exit(1)
 
-    # Đóng gói metadata kịch bản
-    now_iso = datetime.now().isoformat()
-    script_data = {
-        "candidate_id": candidate["id"],
-        "source_title": candidate["title"],
-        "source_summary": candidate["summary"],
-        "source_url": candidate["url"],
-        "source_name": candidate["source"],
-        "hook": script_result["hook"],
-        "body": script_result["body"],
-        "ending": script_result["ending"],
-        "full_script": script_result["full_script"],
-        "scenes": script_result.get("scenes", []),
-        "word_count": len(script_result["full_script"].split()),
-        "estimated_duration_sec": round(len(script_result["full_script"].split()) / 3.0, 1),
-        "needs_review": True,
-        "created_at": now_iso
-    }
+        # Đóng gói metadata kịch bản
+        now_iso = datetime.now().isoformat()
+        script_data = {
+            "candidate_id": candidate["id"],
+            "source_title": candidate["title"],
+            "source_summary": candidate["summary"],
+            "source_url": candidate["url"],
+            "source_name": candidate["source"],
+            "hook": script_result["hook"],
+            "body": script_result["body"],
+            "ending": script_result["ending"],
+            "full_script": script_result["full_script"],
+            "scenes": script_result.get("scenes", []),
+            "word_count": len(script_result["full_script"].split()),
+            "estimated_duration_sec": round(len(script_result["full_script"].split()) / 3.0, 1),
+            "needs_review": True,
+            "created_at": now_iso
+        }
 
     print("✅ Kịch bản AI hợp lệ:")
     print(f"   💡 Hook:   {script_data['hook']}")
@@ -304,11 +351,7 @@ async def run_pipeline(args):
         # 7. Render Video & Kiểm định Chất lượng (Video Engine & Validation)
         print("\n🎥 [Bước 6/6] Đang render video hoàn chỉnh (Background + Image Overlays + Subtitles)...")
         bg_video = args.bg if args.bg and os.path.exists(args.bg) else DEFAULT_BG
-        seamless_bg = "seamless_" + bg_video
-        if not os.path.exists(seamless_bg):
-            create_seamless_loop(bg_video, seamless_bg)
-
-        render_storyboard_video(audio_mixed_path, subtitle_ass_path, seamless_bg, video_mp4_path, storyboard=storyboard, timeout_sec=180)
+        render_storyboard_video(audio_mixed_path, subtitle_ass_path, bg_video, video_mp4_path, storyboard=storyboard, timeout_sec=180)
 
         # 8. Nghiệm thu Video Đầu ra (Quality Gate)
         print("\n🔍 Đang kiểm định kỹ thuật video đầu ra (validate_video)...")
@@ -352,6 +395,7 @@ def main():
     parser.add_argument("--pitch", type=str, default=None, help="Cao độ giọng đọc (ví dụ: -5Hz)")
     parser.add_argument("--force-crawl", action="store_true", help="Bắt buộc cào lại RSS tin tức mới nhất")
     parser.add_argument("--dry-run", action="store_true", help="Chạy thử nghiệm sinh script (không render, không ghi processed.json)")
+    parser.add_argument("--skip-llm", action="store_true", help="Bỏ qua sinh script AI, dùng lại file current_script.json để test luồng Visual")
     parser.add_argument("--candidate-id", type=str, default=None, help="Chỉ định candidate_id cụ thể để xử lý")
     parser.add_argument("--music", type=str, default=DEFAULT_MUSIC, help="Đường dẫn file nhạc nền")
     parser.add_argument("--bg", type=str, default=DEFAULT_BG, help="Đường dẫn video nền")

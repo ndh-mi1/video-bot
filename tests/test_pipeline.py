@@ -4,6 +4,7 @@ import json
 import tempfile
 import shutil
 import subprocess
+from datetime import datetime
 from unittest.mock import patch, MagicMock
 from main import PipelineLock, validate_video, LOCK_FILE
 
@@ -31,9 +32,9 @@ class TestPipelineOrchestrator(unittest.TestCase):
 
     def test_pipeline_lock_prevents_duplicate_process(self):
         """Kiểm tra File Lock chặn đứng process thứ 2 nếu đang có lock."""
-        # Tạo sẵn file lock
+        # Tạo sẵn file lock với process đang sống (current PID) và timestamp hiện tại
         with open(self.test_lock_file, "w", encoding="utf-8") as f:
-            json.dump({"pid": 99999, "timestamp": "2026-08-14T00:00:00"}, f)
+            json.dump({"pid": os.getpid(), "timestamp": datetime.now().isoformat()}, f)
 
         # Process mới cố acquire sẽ bị SystemExit
         with self.assertRaises(SystemExit):

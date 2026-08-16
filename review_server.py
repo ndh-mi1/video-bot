@@ -2,10 +2,12 @@ import os
 import sys
 import json
 import shutil
+import hashlib
 import threading
 import subprocess
 import webbrowser
 import argparse
+import mimetypes
 from http.server import HTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, unquote
 from datetime import datetime
@@ -91,6 +93,18 @@ class ReviewManager:
                             })
                         except Exception as e:
                             print(f"Lỗi đọc {script_path}: {e}")
+
+                    # Ưu tiên load visual_storyboard.json trực tiếp nếu có
+                    storyboard_json_path = os.path.join(entry.path, "visual_storyboard.json")
+                    if os.path.exists(storyboard_json_path):
+                        try:
+                            with open(storyboard_json_path, "r", encoding="utf-8") as f_sb:
+                                sb_data = json.load(f_sb)
+                                item_info["visual_storyboard"] = sb_data
+                                if "scenes" in sb_data:
+                                    item_info["scenes"] = sb_data["scenes"]
+                        except Exception:
+                            pass
 
                     items.append(item_info)
 
@@ -200,6 +214,313 @@ class ReviewManager:
         except Exception as e:
             return False, f"Lỗi di chuyển file: {e}"
 
+    @classmethod
+    def rerender_item(cls, item_id: str, payload: dict) -> tuple[bool, str, dict]:
+        """
+        Render lại video theo toàn bộ các scene/layout/hình ảnh/số liệu do người dùng chỉnh sửa.
+        HOÀN TOÀN 0-TOKEN: Không gọi API Gemini.
+        """
+        src_folder = cls.find_item_folder(item_id, PENDING_DIR) or cls.find_item_folder(item_id, APPROVED_DIR)
+        if not src_folder:
+            return False, f"Không tìm thấy video '{item_id}'.", {}
+
+        script_path = os.path.join(src_folder, "script.json")
+        if not os.path.exists(script_path):
+            return False, "Không tìm thấy script.json trong gói video.", {}
+
+        with open(script_path, "r", encoding="utf-8") as f:
+            script_data = json.load(f)
+
+        edited_scenes = payload.get("scenes", [])
+        if not edited_scenes:
+            return False, "Danh sách scenes trống.", {}
+
+        import asyncio
+        from quick_test import generate_tts, mix_audio, generate_segments, get_duration
+        from visual_composer import (
+            VisualStoryboard, Scene, VisualElement, Position,
+            build_composed_ass, render_storyboard_video, extract_real_metric_or_stat, align_scenes_with_words
+        )
+        from asset_manager import download_and_cache_image
+
+        try:
+            # 1. Cập nhật nội dung các scene
+            updated_scenes_data = []
+            full_text_list = []
+
+            for idx, sc_in in enumerate(edited_scenes, 1):
+                sc_text = sc_in.get("text", "").strip()
+                full_text_list.append(sc_text)
+                layout_type = sc_in.get("layout_type", "C")
+                stat_value = sc_in.get("stat_value", "").strip()
+                stat_label = sc_in.get("stat_label", "").strip()
+                image_url = sc_in.get("image_url", "").strip()
+                image_path = sc_in.get("image_path", "").strip()
+
+                visuals_list = []
+
+                # Nếu layout B hoặc có stat_value -> tạo visual stat
+                if layout_type == "B" or stat_value:
+                    val_display = stat_value
+                    lbl_display = stat_label or "SỐ LIỆU NỔI BẬT"
+                    if not val_display:
+                        parsed = extract_real_metric_or_stat(sc_text)
+                        if parsed:
+                            val_display, lbl_display = parsed
+                        else:
+                            val_display = "100%"
+                    visuals_list.append({
+                        "id": f"scene_{idx}_stat_custom",
+                        "type": "stat",
+                        "value": val_display,
+                        "text": lbl_display,
+                        "asset_path": None
+                    })
+
+                # Nếu có ảnh URL hoặc ảnh Path từ người dùng
+                local_img_path = None
+                img_src_url = ""
+                raw_img = (image_url or image_path or "").strip()
+                if raw_img.startswith("http://") or raw_img.startswith("https://"):
+                    img_src_url = raw_img
+                    local_img_path = download_and_cache_image(raw_img, prefix_id=f"user_edit_{idx}")
+                    # Nếu tải trực tiếp không được (ví dụ do dán link bài báo HTML), tự động trích xuất ảnh bài báo
+                    if not local_img_path or not os.path.exists(local_img_path):
+                        try:
+                            from asset_extractor import extract_article_assets
+                            cands = extract_article_assets(raw_img, source_name="User Article")
+                            if cands:
+                                best_c = cands[0]
+                                local_img_path = download_and_cache_image(best_c["asset_url"], prefix_id=f"user_art_{idx}")
+                                if local_img_path:
+                                    img_src_url = best_c["asset_url"]
+                        except Exception as e_ext:
+                            print(f"⚠️ Không thể trích xuất ảnh từ URL bài viết {raw_img}: {e_ext}")
+                elif raw_img:
+                    clean_p = raw_img.replace("/", os.sep).lstrip(os.sep)
+                    cand_paths = [
+                        raw_img,
+                        clean_p,
+                        os.path.join(BASE_DIR, clean_p),
+                        os.path.join(BASE_DIR, "data", clean_p),
+                        os.path.join(BASE_DIR, "data", "image_cache", os.path.basename(clean_p))
+                    ]
+                    for cp in cand_paths:
+                        if os.path.exists(cp) and os.path.isfile(cp):
+                            local_img_path = cp
+                            img_src_url = raw_img
+                            break
+
+                if local_img_path and os.path.exists(local_img_path):
+                    norm_path = local_img_path.replace("\\", "/")
+                    visuals_list.append({
+                        "id": f"scene_{idx}_img_custom",
+                        "type": "article_image",
+                        "asset_path": norm_path,
+                        "text": sc_text[:30],
+                        "value": "",
+                        "is_custom": True,
+                        "style": {
+                            "provenance": {
+                                "source_type": "user_custom",
+                                "source_name": "Người dùng tùy chỉnh",
+                                "source_url": img_src_url,
+                                "original_asset_url": img_src_url,
+                                "score": 1.0,
+                                "caption": f"Ảnh tùy chỉnh Scene {idx}"
+                            }
+                        }
+                    })
+
+                stat_dict = sc_in.get("stat_data") or {"value": stat_value, "label": stat_label}
+                quote_dict = sc_in.get("quote_data") or {"quote": sc_in.get("quote_text", "").strip(), "author": sc_in.get("quote_author", "").strip()}
+                comp_dict = sc_in.get("compare_data") or {
+                    "left_val": sc_in.get("comp_left_val", "").strip(),
+                    "left_lbl": sc_in.get("comp_left_lbl", "").strip(),
+                    "right_val": sc_in.get("comp_right_val", "").strip(),
+                    "right_lbl": sc_in.get("comp_right_lbl", "").strip(),
+                    "title": sc_in.get("comp_title", "").strip()
+                }
+
+                updated_scenes_data.append({
+                    "scene": idx,
+                    "purpose": sc_in.get("purpose", "hook" if idx == 1 else ("cta" if idx == len(edited_scenes) else "explain")),
+                    "text": sc_text,
+                    "card_text": sc_in.get("card_text", "").strip(),
+                    "stat_data": stat_dict,
+                    "quote_data": quote_dict,
+                    "compare_data": comp_dict,
+                    "layout_type": layout_type,
+                    "enable_image": sc_in.get("enable_image", True),
+                    "visuals": visuals_list,
+                    "stat_value": stat_value,
+                    "stat_label": stat_label
+                })
+
+            # 2. Tạo folder mới trong hàng chờ duyệt (pending_review)
+            new_timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            hash_part = item_id.split('_')[-1] if '_' in item_id else hashlib.md5(new_timestamp.encode()).hexdigest()[:12]
+            new_item_id = f"{new_timestamp}_{hash_part}"
+            new_folder = os.path.join(PENDING_DIR, new_item_id)
+            os.makedirs(new_folder, exist_ok=True)
+
+            # Copy meta.json nếu có
+            src_meta = os.path.join(src_folder, "meta.json")
+            if os.path.exists(src_meta):
+                try:
+                    shutil.copy2(src_meta, os.path.join(new_folder, "meta.json"))
+                except Exception:
+                    pass
+
+            # Copy các ảnh tĩnh đã tải trong folder cũ sang folder mới
+            if os.path.exists(src_folder):
+                for f_name in os.listdir(src_folder):
+                    if f_name.lower().endswith(('.jpg', '.jpeg', '.png', '.webp')) and not f_name.startswith('s'):
+                        try:
+                            shutil.copy2(os.path.join(src_folder, f_name), os.path.join(new_folder, f_name))
+                        except Exception:
+                            pass
+
+            # 3. Xử lý Audio / Voice
+            voice_mp3_path = os.path.join(new_folder, "voice.mp3")
+            audio_mixed_path = os.path.join(new_folder, "audio_mixed.m4a")
+            subtitle_ass_path = os.path.join(new_folder, "subtitle.ass")
+            video_mp4_path = os.path.join(new_folder, "video.mp4")
+            bg_video = os.path.join(BASE_DIR, "assets", "backgrounds", "gradient", "gradient_orange_pink_animated.mp4")
+            if not os.path.exists(bg_video):
+                bg_video = os.path.join(BASE_DIR, "assets", "backgrounds", "test_background.mp4")
+
+            src_voice_mp3 = os.path.join(src_folder, "voice.mp3")
+            src_audio_mixed = os.path.join(src_folder, "audio_mixed.m4a")
+
+            old_full_script = script_data.get("full_script", "")
+            new_full_script = " ".join(full_text_list)
+            
+            need_new_audio = (new_full_script.strip() != old_full_script.strip()) or (not os.path.exists(src_voice_mp3))
+
+            if need_new_audio:
+                print(f"🎙️ [Re-render] Cập nhật giọng đọc TTS cho phiên bản mới {new_item_id}...")
+                hook_text = updated_scenes_data[0]["text"] if updated_scenes_data else ""
+                body_text = " ".join([s["text"] for s in updated_scenes_data[1:-1]]) if len(updated_scenes_data) > 2 else ""
+                ending_text = updated_scenes_data[-1]["text"] if len(updated_scenes_data) > 1 else ""
+                tts_text = f"{hook_text} ... {body_text} {ending_text}".strip()
+                
+                v_cfg = VOICE_CONFIGS.get("nam", {"voice": "vi-VN-NamMinhNeural", "rate": "+18%", "pitch": "-5Hz"})
+                asyncio.run(generate_tts(tts_text, v_cfg["voice"], v_cfg["rate"], v_cfg["pitch"], voice_mp3_path))
+                
+                default_music = os.path.join(BASE_DIR, "assets", "music", "track_daily_beetle.mp3")
+                if not os.path.exists(default_music):
+                    # Fallback tìm bài bất kỳ trong assets/music
+                    music_dir = os.path.join(BASE_DIR, "assets", "music")
+                    if os.path.exists(music_dir) and os.listdir(music_dir):
+                        default_music = os.path.join(music_dir, os.listdir(music_dir)[0])
+                mix_audio(voice_mp3_path, default_music, audio_mixed_path, music_volume=0.10)
+            else:
+                if os.path.exists(src_voice_mp3):
+                    shutil.copy2(src_voice_mp3, voice_mp3_path)
+                if os.path.exists(src_audio_mixed):
+                    shutil.copy2(src_audio_mixed, audio_mixed_path)
+                elif os.path.exists(voice_mp3_path):
+                    default_music = os.path.join(BASE_DIR, "assets", "music", "track_daily_beetle.mp3")
+                    mix_audio(voice_mp3_path, default_music, audio_mixed_path, music_volume=0.10)
+
+            # 4. Tạo word segments
+            segments = generate_segments(voice_mp3_path, original_script=new_full_script, model_size="base")
+            audio_dur = get_duration(audio_mixed_path) if os.path.exists(audio_mixed_path) else 18.0
+
+            # 5. Tạo Visual Storyboard
+            storyboard = VisualStoryboard(duration=audio_dur)
+            aligned_scenes = align_scenes_with_words(updated_scenes_data, segments, audio_dur)
+            storyboard.scenes = aligned_scenes
+
+            for i, sc in enumerate(storyboard.scenes):
+                if i < len(updated_scenes_data):
+                    user_sc = updated_scenes_data[i]
+                    sc.layout_type = user_sc["layout_type"]
+                    sc.card_text = user_sc.get("card_text", "")
+                    sc.stat_data = user_sc.get("stat_data", {})
+                    sc.quote_data = user_sc.get("quote_data", {})
+                    sc.compare_data = user_sc.get("compare_data", {})
+                    sc.enable_image = user_sc.get("enable_image", True)
+                    vis_objs = []
+                    for v_dict in user_sc.get("visuals", []):
+                        vis_objs.append(VisualElement(
+                            id=v_dict.get("id", f"scene_{sc.scene}_vis"),
+                            type=v_dict.get("type", "image"),
+                            asset_path=v_dict.get("asset_path"),
+                            value=v_dict.get("value", ""),
+                            text=v_dict.get("text", ""),
+                            style=v_dict.get("style", {})
+                        ))
+                    # Gán trực tiếp visuals theo đúng can thiệp của user
+                    sc.visuals = vis_objs
+                    if not sc.enable_image:
+                        sc.visuals = [v for v in sc.visuals if v.type == "stat"]
+
+            # 5.5. Cập nhật danh sách candidates để hiển thị trên Web UI (không can thiệp vào visuals của user)
+            from asset_manager import get_ranked_candidates_for_scene, extract_article_assets
+            candidate_info = {
+                "url": script_data.get("source_url") or script_data.get("url"),
+                "source": script_data.get("source_name") or script_data.get("source"),
+                "title": script_data.get("source_title") or script_data.get("title")
+            }
+            art_candidates = []
+            if candidate_info.get("url"):
+                try:
+                    art_candidates = extract_article_assets(candidate_info["url"], source_name=candidate_info.get("source", "Báo chí"))
+                except Exception:
+                    art_candidates = []
+
+            for sc in storyboard.scenes:
+                try:
+                    sc.candidates = get_ranked_candidates_for_scene(
+                        scene_text=sc.text,
+                        article_candidates=art_candidates,
+                        entities=getattr(sc, "entities", []),
+                        visual_intent=getattr(sc, "visual_intent", "identify_entity"),
+                        asset_query=sc.text,
+                        article_meta=candidate_info
+                    )
+                except Exception:
+                    pass
+
+            # 6. Biên dịch ASS Subtitles
+            build_composed_ass(storyboard, segments, script_data, subtitle_ass_path)
+
+            # 7. Render Video qua FFmpeg
+            print(f"🎬 [Re-render] Đang render video mới {new_item_id} (0 token Gemini)...")
+            render_storyboard_video(audio_mixed_path, subtitle_ass_path, bg_video, video_mp4_path, storyboard=storyboard, timeout_sec=180)
+
+            # 8. Lưu script.json và visual_storyboard.json vào folder mới
+            script_data["id"] = new_item_id
+            script_data["parent_id"] = item_id
+            script_data["full_script"] = new_full_script
+            script_data["hook"] = updated_scenes_data[0]["text"] if updated_scenes_data else ""
+            script_data["body"] = " ".join([s["text"] for s in updated_scenes_data[1:-1]]) if len(updated_scenes_data) > 2 else ""
+            script_data["ending"] = updated_scenes_data[-1]["text"] if len(updated_scenes_data) > 1 else ""
+            script_data["word_count"] = len(new_full_script.split())
+            script_data["estimated_duration_sec"] = round(audio_dur, 1)
+            script_data["visual_storyboard"] = storyboard.to_dict()
+            script_data["scenes"] = storyboard.to_dict().get("scenes", [])
+            script_data["created_at"] = datetime.now().isoformat()
+            script_data["updated_at"] = datetime.now().isoformat()
+
+            storyboard_json_path = os.path.join(new_folder, "visual_storyboard.json")
+            with open(storyboard_json_path, "w", encoding="utf-8") as f:
+                json.dump(storyboard.to_dict(), f, ensure_ascii=False, indent=2)
+
+            new_script_path = os.path.join(new_folder, "script.json")
+            with open(new_script_path, "w", encoding="utf-8") as f:
+                json.dump(script_data, f, ensure_ascii=False, indent=2)
+
+            print(f"✅ [Re-render] Hoàn tất tạo video mới trong hàng chờ duyệt: {new_item_id}!")
+            return True, f"Đã tạo phiên bản video mới: {new_item_id}", {"id": new_item_id, "new_item_id": new_item_id, "parent_id": item_id, "script": script_data}
+        except Exception as e:
+            print(f"❌ [Re-render] Lỗi trong quá trình render: {e}")
+            import traceback
+            traceback.print_exc()
+            return False, f"Lỗi re-render: {e}", {}
+
 def background_generate_worker():
     """Chạy main.py trong background thread."""
     global gen_state
@@ -210,9 +531,12 @@ def background_generate_worker():
         gen_state["last_error"] = None
 
     try:
-        print("\n⚡ [API Generate] Bắt đầu chạy main.py tạo video mới...")
-        cmd = [sys.executable, "main.py"]
-        res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240, cwd=BASE_DIR)
+        print("\n🚀 [API Generate] Bắt đầu chạy main.py tạo video mới...")
+        venv_python = os.path.join(BASE_DIR, ".venv", "Scripts", "python.exe")
+        if not os.path.exists(venv_python):
+            venv_python = sys.executable # Fallback
+        cmd = [venv_python, "main.py"]
+        res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=360, cwd=BASE_DIR)
         
         with gen_lock:
             gen_state["is_running"] = False
@@ -273,6 +597,48 @@ class ReviewRequestHandler(BaseHTTPRequestHandler):
                 self._send_json(gen_state)
             return
 
+        # 2.5. API: Bóc tách ảnh từ URL bài báo hoặc URL ảnh: /api/resolve_image?url=...
+        if path == "/api/resolve_image":
+            query = parse_qs(parsed.query)
+            target_url = query.get("url", [""])[0].strip()
+            if not target_url:
+                self._send_json({"error": "Thiếu tham số url"}, 400)
+                return
+            
+            from asset_manager import download_and_cache_image
+            from asset_extractor import extract_article_assets
+            
+            # Nếu là link bài báo
+            if target_url.endswith(".html") or any(dom in target_url for dom in ["vnexpress.net", "dantri.com.vn", "tuoitre.vn", "vietnamnet.vn", "thanhnien.vn"]):
+                candidates = extract_article_assets(target_url)
+                if candidates:
+                    real_img_url = candidates[0].get("asset_url", "")
+                    cached_path = download_and_cache_image(real_img_url, prefix_id="user_resolve")
+                    self._send_json({
+                        "success": True,
+                        "is_article": True,
+                        "resolved_url": real_img_url,
+                        "local_path": cached_path,
+                        "candidates": candidates
+                    })
+                    return
+            
+            # Thử download trực tiếp như một ảnh
+            cached_path = download_and_cache_image(target_url, prefix_id="user_resolve")
+            if cached_path:
+                self._send_json({
+                    "success": True,
+                    "is_article": False,
+                    "resolved_url": target_url,
+                    "local_path": cached_path
+                })
+            else:
+                self._send_json({
+                    "success": False,
+                    "error": "Không thể tải hoặc trích xuất ảnh từ URL này."
+                }, 400)
+            return
+
         # 3. Media Streaming: /media/<status>/<id>/<filename>
         if path.startswith("/media/"):
             self._serve_media(path[len("/media/"):])
@@ -287,6 +653,20 @@ class ReviewRequestHandler(BaseHTTPRequestHandler):
             return
         elif path == "/app.js":
             self._serve_static_file(os.path.join(WEB_DIR, "app.js"), "application/javascript; charset=utf-8")
+            return
+
+        # 5. Phục vụ ảnh và asset tĩnh: /data/*, /assets/*, /output/*
+        for prefix, base_folder in [("/data/", "data"), ("/assets/", "assets"), ("/output/", "output")]:
+            if path.startswith(prefix):
+                rel_path = path[len(prefix):].replace("/", os.sep)
+                abs_file = os.path.join(BASE_DIR, base_folder, rel_path)
+                if os.path.exists(abs_file) and os.path.isfile(abs_file):
+                    mime, _ = mimetypes.guess_type(abs_file)
+                    self._serve_static_file(abs_file, mime or "application/octet-stream")
+                    return
+
+        if path.startswith("/api/"):
+            self._send_json({"error": f"API endpoint '{path}' không tồn tại"}, 404)
             return
 
         self.send_error(404, "Not Found")
@@ -329,6 +709,17 @@ class ReviewRequestHandler(BaseHTTPRequestHandler):
                 self._send_json({"error": msg}, 400)
             return
 
+        # API: Re-render (0-Token)
+        if path.startswith("/api/items/") and path.endswith("/rerender"):
+            parts = path.split("/")
+            item_id = parts[3]
+            success, msg, updated_item = ReviewManager.rerender_item(item_id, body_data)
+            if success:
+                self._send_json({"success": True, "message": msg, "item": updated_item})
+            else:
+                self._send_json({"error": msg}, 400)
+            return
+
         # API: Kích hoạt tạo video mới
         if path == "/api/generate":
             with gen_lock:
@@ -338,6 +729,10 @@ class ReviewRequestHandler(BaseHTTPRequestHandler):
             t = threading.Thread(target=background_generate_worker, daemon=True)
             t.start()
             self._send_json({"success": True, "message": "Đã khởi động tiến trình tạo video mới."})
+            return
+
+        if path.startswith("/api/"):
+            self._send_json({"error": f"API endpoint '{path}' không tồn tại hoặc sai phương thức"}, 404)
             return
 
         self.send_error(404, "Not Found")

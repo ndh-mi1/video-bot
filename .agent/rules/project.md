@@ -23,6 +23,9 @@ Rules:
 - Do not modify unrelated files
 - Explain non-trivial dependencies
 - Must follow MVP-first approach (Hello Video -> Subtitles -> Full Pipeline)
+- Mandatory Visual Rule: Every generated video MUST contain >= 2 images (1 article screenshot snippet + 1 article/web image of the actual entity).
+- Accurate Metric Rule: Never parse date/time as numbers; always parse real metrics (scores, %%, money, candidate counts like '326 thí sinh' or 'ba trăm hai mươi sáu') as Layout B.
+- Web Studio 0-Token Re-Render Rule: Provide interactive scene editing on Web GUI with 0-token Gemini re-rendering.
 
 ## Persistent Context
 

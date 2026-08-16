@@ -1,21 +1,22 @@
 {
   "assets": [
     {
-      "id": "img_0001",
+      "id": "img_curated_0001",
       "file": "assets/images/daihoc_y_hanoi.jpg",
       "tags": [
-        "y",
-        "hanoi",
-        "daihoc",
-        "rang",
-        "mat",
-        "bac_si",
-        "y_ha_noi"
+        "dai hoc y ha noi",
+        "daihoc y hanoi",
+        "truong dai hoc y ha noi",
+        "y ha noi"
       ],
+      "entity_name": "Đại học Y Hà Nội",
       "source_url": "",
       "source_name": "Curated Local",
+      "source_type": "curated_local",
       "license": "cc_editorial",
-      "registered_at": "2026-08-15T00:16:00.678695"
+      "caption": "Trường Đại học Y Hà Nội",
+      "evidence_value": 0.8,
+      "registered_at": "2026-08-15T00:00:00"
     }
   ]
 }

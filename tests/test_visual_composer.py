@@ -12,7 +12,9 @@ from visual_composer import (
     generate_visual_storyboard,
     generate_visual_plan,
     build_composed_ass,
-    align_scenes_with_words
+    align_scenes_with_words,
+    clean_text_from_dates_and_ordinals,
+    extract_real_metric_or_stat
 )
 
 class TestVisualComposer(unittest.TestCase):
@@ -214,6 +216,127 @@ class TestVisualComposer(unittest.TestCase):
         json_str = json.dumps(data, ensure_ascii=False)
         self.assertIn("Đại học Y Hà Nội", json_str)
         self.assertIn("🔴 BẢN TIN GIÁO DỤC", json_str)
+
+    def test_date_filtering_no_false_stat(self):
+        """Đảm bảo ngày tháng, năm, lần, đợt, lớp không bị nhận nhầm thành số liệu nổi bật."""
+        cases = [
+            "Đáp án tất cả môn thi tốt nghiệp lần 2 ở chuyên Tuyên Quang năm 2026",
+            "Kỳ thi thử tốt nghiệp THPT diễn ra vào ngày 28/6/2026",
+            "Quy định mới áp dụng cho học sinh lớp 12 từ ngày 15 tháng 8",
+            "Thông tư số 15 của Bộ Giáo dục ban hành đợt 1 năm 2024",
+            "Bản tin tổng hợp lúc 15h30 ngày 20/07 trên kênh 24h"
+        ]
+        for text in cases:
+            res = extract_real_metric_or_stat(text)
+            self.assertIsNone(res, f"❌ LỖI: '{text}' bị nhận nhầm thành số liệu: {res}")
+
+    def test_real_metric_extraction(self):
+        """Đảm bảo trích xuất chính xác điểm số, phần trăm, tiền tệ, số lượng."""
+        # 1. Điểm số
+        res1 = extract_real_metric_or_stat("Cặp sinh đôi đạt 28,63 điểm vào Đại học Y Hà Nội")
+        self.assertIsNotNone(res1)
+        self.assertEqual(res1[0], "28,63")
+        self.assertEqual(res1[1], "ĐIỂM XÉT TUYỂN")
+
+        # 2. Phần trăm
+        res2 = extract_real_metric_or_stat("Tỷ lệ đỗ tốt nghiệp đạt 100% trong năm 2025")
+        self.assertIsNotNone(res2)
+        self.assertEqual(res2[0], "100%")
+        self.assertEqual(res2[1], "TỶ LỆ NỔI BẬT")
+
+        # 3. Số lượng thí sinh
+        res3 = extract_real_metric_or_stat("Có hơn 320 thí sinh cùng tham gia kỳ thi đợt 2")
+        self.assertIsNotNone(res3)
+        self.assertEqual(res3[0], "320")
+        self.assertEqual(res3[1], "SỐ LƯỢNG THÍ SINH")
+
+    def test_auto_routing_ignores_dates(self):
+        """Kiểm tra câu chỉ chứa ngày tháng/năm KHÔNG bị route sang Layout B (Số liệu phóng to)."""
+        script = {
+            "scenes": [
+                {
+                    "scene": 1,
+                    "text": "Đáp án tất cả môn thi tốt nghiệp lần 2 ở chuyên Tuyên Quang năm 2026",
+                    "purpose": "explain",
+                    "visual_intent": "identify_entity",
+                    "visuals": []
+                }
+            ]
+        }
+        words = [{"word": w, "text": w, "start": i*0.3, "end": (i+1)*0.3} for i, w in enumerate(script["scenes"][0]["text"].split())]
+        sb = generate_visual_storyboard(script, words, duration=5.0)
+        
+        # Vì không có ảnh và không có số liệu thực sự (chỉ có lần 2, năm 2026), layout phải là 'C' (Kinetic Text), KHÔNG PHẢI 'B'
+        self.assertEqual(sb.scenes[0].layout_type, "C")
+
+    def test_number_words_conversion_and_stat_extraction(self):
+        """Kiểm tra nhận diện số viết bằng chữ (ba trăm hai mươi sáu thí sinh -> 326)."""
+        text = "Sáng ngày 15 tháng 8, toàn bộ ba trăm hai mươi sáu thí sinh ở Tuyên Quang đã hoàn thành xong bài thi hai môn tự chọn."
+        res = extract_real_metric_or_stat(text)
+        self.assertIsNotNone(res, f"❌ Lỗi: Không nhận diện được số chữ trong '{text}'")
+        self.assertEqual(res[0], "326")
+        self.assertEqual(res[1], "SỐ LƯỢNG THÍ SINH")
+
+    def test_visual_elements_value_extraction(self):
+        """Kiểm tra trích xuất số liệu từ visual element khi text chỉ chứa từ ngữ chung."""
+        visuals = [
+            {"type": "stat", "value": "326 thí sinh", "text": "SỐ LƯỢNG THÍ SINH"}
+        ]
+        res = extract_real_metric_or_stat("Toàn bộ các thí sinh đều làm bài nghiêm túc.", visuals=visuals)
+        self.assertIsNotNone(res)
+        self.assertEqual(res[0], "326")
+        self.assertEqual(res[1], "SỐ LƯỢNG THÍ SINH")
+
+    def test_auto_routing_with_number_words(self):
+        """Kiểm tra auto routing sang Layout B khi có số chữ 'ba trăm hai mươi sáu thí sinh'."""
+        script = {
+            "scenes": [
+                {
+                    "scene": 1,
+                    "text": "Sáng ngày 15 tháng 8, toàn bộ ba trăm hai mươi sáu thí sinh ở Tuyên Quang đã hoàn thành xong bài thi hai môn tự chọn.",
+                    "purpose": "explain",
+                    "visual_intent": "show_number",
+                    "visuals": []
+                }
+            ]
+        }
+        words = [{"word": w, "text": w, "start": i*0.3, "end": (i+1)*0.3} for i, w in enumerate(script["scenes"][0]["text"].split())]
+        sb = generate_visual_storyboard(script, words, duration=5.0)
+    def test_quote_extraction_and_layout_d(self):
+        """Kiểm tra bóc tách trích dẫn và routing sang Layout D (Quote Highlight)."""
+        from visual_composer import extract_quote_and_author, detect_scene_layout
+        text = 'Chuyên gia giáo dục cho biết: "Đây là kỳ thi có tính cạnh tranh cao nhất trong 5 năm qua."'
+        quote, author = extract_quote_and_author(text)
+        self.assertIn("kỳ thi có tính cạnh tranh cao nhất", quote)
+        self.assertEqual(author, "CHUYÊN GIA GIÁO DỤC")
+
+        layout = detect_scene_layout(text, purpose="explain", has_image=False, stat_value=None)
+        self.assertEqual(layout, "D")
+
+    def test_comparison_extraction_and_layout_e(self):
+        """Kiểm tra bóc tách so sánh 2 vế và routing sang Layout E (Comparison / Trước-Sau)."""
+        from visual_composer import extract_comparison_data, detect_scene_layout
+        text = "Điểm chuẩn năm nay tăng vọt từ 24 lên 28,5 điểm so với năm ngoái."
+        comp = extract_comparison_data(text)
+        self.assertIsNotNone(comp)
+        l_val, l_lbl, r_val, r_lbl, title_t = comp
+        self.assertEqual(l_val, "24")
+        self.assertIn("28,5", r_val)
+        
+        layout = detect_scene_layout(text, purpose="explain", has_image=False, stat_value=None)
+        self.assertEqual(layout, "E")
+
+    def test_gen_scene_d_and_e_generation(self):
+        """Kiểm tra hàm render thẻ Layout D và E không bị lỗi và sinh file ảnh hợp lệ."""
+        from visual_composer import gen_scene_d, gen_scene_e
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            d_res = gen_scene_d(tmp_dir, 1, ["Đây là nhận định quan trọng", "về giáo dục đại học"], "CHUYÊN GIA")
+            self.assertTrue(os.path.exists(d_res["card"]))
+            self.assertEqual(len(d_res["lines"]), 2)
+            self.assertTrue(os.path.exists(d_res["author"]))
+
+            e_res = gen_scene_e(tmp_dir, 2, "24 ĐIỂM", "NĂM NGOÁI", "28,5 ĐIỂM", "NĂM NAY", "BIẾN ĐỘNG ĐIỂM CHUẨN")
+            self.assertTrue(os.path.exists(e_res["card"]))
 
 if __name__ == "__main__":
     unittest.main()

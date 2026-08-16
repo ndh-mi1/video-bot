@@ -142,11 +142,34 @@
             </div>
           </div>
 
-          <!-- Editorial Visual Breakdown Section -->
+          <!-- Interactive Scene & Element Editor Section -->
+          <div id="sceneEditorSection" class="card-section">
+            <div class="section-title">
+              <span class="icon">🎨</span>
+              <h4>Chỉnh sửa Phân cảnh & Elements</h4>
+              <span class="pill pill-accent">0 Token AI</span>
+            </div>
+            <p class="section-desc">Tự do sửa text, đổi layout (HOOK / A / B / C / CTA), thay số liệu, thêm/đổi ảnh hoặc thêm phân cảnh mới.</p>
+            
+            <div id="sceneEditorList" class="scene-editor-list">
+              <!-- Dynamically populated in app.js -->
+            </div>
+
+            <div class="scene-editor-actions">
+              <button id="btnAddScene" class="btn btn-secondary btn-sm" onclick="addNewScene()">
+                <span class="icon">➕</span> Thêm phân cảnh mới
+              </button>
+              <button id="btnRerenderSubmit" class="btn btn-rerender" onclick="submitRerender()">
+                <span class="icon">⚡</span> RENDER LẠI VIDEO (0 TOKEN GEMINI)
+              </button>
+            </div>
+          </div>
+
+          <!-- Editorial Visual Breakdown Section (Legacy Reference) -->
           <div id="visualBreakdownSection" class="card-section" style="display: none;">
             <div class="section-title">
               <span class="icon">🖼️</span>
-              <h4>Bố cục Hình ảnh & Bằng chứng (Visual Breakdown)</h4>
+              <h4>Bố cục Đồ họa gốc (Visual Breakdown)</h4>
             </div>
             <div id="visualScenesList" class="visual-scenes-list">
               <!-- Render dynamically in app.js -->
