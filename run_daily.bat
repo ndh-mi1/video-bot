@@ -1,36 +1,33 @@
 @echo off
 chcp 65001 >nul
-setlocal enabledelayedexpansion
+setlocal
 
-:: Chuyển working directory về thư mục chứa script
+:: Task Scheduler hay trả 0xFF nếu gọi .bat trực tiếp — XML phải dùng cmd.exe /c
 cd /d "%~dp0"
+if errorlevel 1 exit /b 1
 
-:: Đảm bảo thư mục logs tồn tại
 if not exist "logs" mkdir "logs"
 
-set LOG_FILE=logs\daily_runner.log
+set LOG_FILE=%~dp0logs\daily_runner.log
+set PY=%~dp0.venv\Scripts\python.exe
 
-echo ============================================================ >> "%LOG_FILE%"
-echo [!date! !time!] [INFO] Khởi động AI Video Factory Daily Runner... >> "%LOG_FILE%"
-echo ============================================================ >> "%LOG_FILE%"
+echo ============================================================>> "%LOG_FILE%"
+echo [%date% %time%] [INFO] Daily Runner cwd=%CD%>> "%LOG_FILE%"
+echo ============================================================>> "%LOG_FILE%"
 
-:: Kích hoạt virtualenv
-if exist ".venv\Scripts\activate.bat" (
-    call .venv\Scripts\activate.bat
-) else (
-    echo [!date! !time!] [ERROR] Không tìm thấy virtualenv tại .venv\Scripts\activate.bat >> "%LOG_FILE%"
+if not exist "%PY%" (
+    echo [%date% %time%] [ERROR] Khong tim thay venv python: %PY%>> "%LOG_FILE%"
     exit /b 1
 )
 
-:: Chạy full pipeline với tùy chọn ép cào tin mới nhất hôm nay
-python main.py --force-crawl >> "%LOG_FILE%" 2>&1
-set EXIT_CODE=%errorlevel%
+"%PY%" -u main.py --force-crawl >> "%LOG_FILE%" 2>&1
+set EXIT_CODE=%ERRORLEVEL%
 
 if %EXIT_CODE% EQU 0 (
-    echo [!date! !time!] [SUCCESS] Daily Job hoàn tất thành công! Video đã sẵn sàng trong pending_review. >> "%LOG_FILE%"
+    echo [%date% %time%] [SUCCESS] Daily Job xong. Xem output\pending_review.>> "%LOG_FILE%"
 ) else (
-    echo [!date! !time!] [ERROR] Daily Job thất bại với mã lỗi: %EXIT_CODE% >> "%LOG_FILE%"
+    echo [%date% %time%] [ERROR] Daily Job that bai, ma %EXIT_CODE%>> "%LOG_FILE%"
 )
 
-echo. >> "%LOG_FILE%"
+echo.>> "%LOG_FILE%"
 exit /b %EXIT_CODE%

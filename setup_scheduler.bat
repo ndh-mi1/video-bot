@@ -6,5 +6,5 @@ if exist ".venv\Scripts\activate.bat" (
     call .venv\Scripts\activate.bat
 )
 
-python scheduler.py setup --time 07:00
+python scheduler.py setup
 pause

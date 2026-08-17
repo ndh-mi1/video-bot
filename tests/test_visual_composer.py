@@ -137,8 +137,8 @@ class TestVisualComposer(unittest.TestCase):
             self.sample_script,
             self.sample_words,
             duration=11.0,
-            channel_handle="@GiaoDuc24h",
-            category_title="🔴 BẢN TIN GIÁO DỤC"
+            channel_handle="@bantingiaoduc.ai",
+            category_title="BẢN TIN GIÁO DỤC"
         )
 
         self.assertEqual(storyboard.width, 1080)
@@ -155,12 +155,12 @@ class TestVisualComposer(unittest.TestCase):
 
         # Kiểm tra Category Badge
         cat_badge = next(e for e in storyboard.elements if e.type == "badge")
-        self.assertEqual(cat_badge.text, "🔴 BẢN TIN GIÁO DỤC")
+        self.assertEqual(cat_badge.text, "BẢN TIN GIÁO DỤC")
         self.assertEqual(cat_badge.layer, 4)
 
         # Kiểm tra Watermark
         watermark = next(e for e in storyboard.elements if e.type == "watermark")
-        self.assertEqual(watermark.text, "@GiaoDuc24h")
+        self.assertEqual(watermark.text, "@bantingiaoduc.ai")
         self.assertEqual(watermark.layer, 6)
 
     def test_build_composed_ass(self):
@@ -194,8 +194,8 @@ class TestVisualComposer(unittest.TestCase):
             self.assertIn("Style: HookStyle", content)
             self.assertIn("Style: Default", content)
 
-            self.assertIn("🔴 BẢN TIN GIÁO DỤC", content)
-            self.assertIn("@GiaoDuc24h", content)
+            self.assertIn("BẢN TIN GIÁO DỤC", content)
+            self.assertIn("@bantingiaoduc.ai", content)
             self.assertIn("ProgressBar", content)
         finally:
             if os.path.exists(temp_ass):
@@ -215,7 +215,7 @@ class TestVisualComposer(unittest.TestCase):
 
         json_str = json.dumps(data, ensure_ascii=False)
         self.assertIn("Đại học Y Hà Nội", json_str)
-        self.assertIn("🔴 BẢN TIN GIÁO DỤC", json_str)
+        self.assertIn("BẢN TIN GIÁO DỤC", json_str)
 
     def test_date_filtering_no_false_stat(self):
         """Đảm bảo ngày tháng, năm, lần, đợt, lớp không bị nhận nhầm thành số liệu nổi bật."""
@@ -302,6 +302,8 @@ class TestVisualComposer(unittest.TestCase):
         }
         words = [{"word": w, "text": w, "start": i*0.3, "end": (i+1)*0.3} for i, w in enumerate(script["scenes"][0]["text"].split())]
         sb = generate_visual_storyboard(script, words, duration=5.0)
+        self.assertEqual(sb.scenes[0].layout_type, "B")
+
     def test_quote_extraction_and_layout_d(self):
         """Kiểm tra bóc tách trích dẫn và routing sang Layout D (Quote Highlight)."""
         from visual_composer import extract_quote_and_author, detect_scene_layout
@@ -326,6 +328,43 @@ class TestVisualComposer(unittest.TestCase):
         layout = detect_scene_layout(text, purpose="explain", has_image=False, stat_value=None)
         self.assertEqual(layout, "E")
 
+    def test_steps_and_list_layout_routing(self):
+        from visual_composer import extract_steps_data, extract_list_data, detect_scene_layout
+        steps_text = "Trước hết nộp hồ sơ trực tuyến. Tiếp theo thí sinh dự thi. Cuối cùng nhà trường công bố kết quả."
+        steps = extract_steps_data(steps_text)
+        self.assertIsNotNone(steps)
+        self.assertGreaterEqual(len(steps["items"]), 2)
+        self.assertEqual(detect_scene_layout(steps_text, "explain", False, ""), "F")
+
+        list_text = "Kỳ thi chỉ gồm Toán, Ngữ văn và Tiếng Anh."
+        listed = extract_list_data(list_text)
+        self.assertIsNotNone(listed)
+        self.assertGreaterEqual(len(listed["items"]), 2)
+        self.assertEqual(detect_scene_layout(list_text, "explain", False, ""), "G")
+
+    def test_rank_note_place_layout_routing(self):
+        from visual_composer import (
+            extract_rank_data, extract_note_data, extract_place_data, detect_scene_layout,
+        )
+        rank_text = "Trường đứng thứ 8 toàn quốc năm nay."
+        rank = extract_rank_data(rank_text)
+        self.assertIsNotNone(rank)
+        self.assertIn("8", rank["value"])
+        self.assertEqual(detect_scene_layout(rank_text, "explain", False, ""), "H")
+        self.assertEqual(detect_scene_layout("Em đạt huy chương vàng Olympic Toán.", "explain", False, ""), "H")
+        self.assertEqual(detect_scene_layout("Nằm trong TOP 8 trường chuyên cả nước.", "explain", False, ""), "H")
+
+        note_text = "Lưu ý đây chưa phải quyết định cuối cùng của Bộ."
+        note = extract_note_data(note_text)
+        self.assertIsNotNone(note)
+        self.assertEqual(detect_scene_layout(note_text, "explain", False, ""), "I")
+
+        place_text = "TP.HCM công bố phương án tuyển sinh lớp 10."
+        place = extract_place_data(place_text)
+        self.assertIsNotNone(place)
+        self.assertIn("HCM", place["place"].upper().replace(" ", ""))
+        self.assertEqual(detect_scene_layout(place_text, "explain", False, ""), "J")
+
     def test_gen_scene_d_and_e_generation(self):
         """Kiểm tra hàm render thẻ Layout D và E không bị lỗi và sinh file ảnh hợp lệ."""
         from visual_composer import gen_scene_d, gen_scene_e
@@ -334,9 +373,102 @@ class TestVisualComposer(unittest.TestCase):
             self.assertTrue(os.path.exists(d_res["card"]))
             self.assertEqual(len(d_res["lines"]), 2)
             self.assertTrue(os.path.exists(d_res["author"]))
+            # Chip tác giả phải nằm trọn trong card, không đè viền dưới
+            self.assertLessEqual(d_res["author_top"] + d_res["author_h"], d_res["c_h"])
+            last_line_bottom = d_res["text_top"] + d_res["line_stride"] * len(d_res["lines"])
+            self.assertLessEqual(last_line_bottom, d_res["author_top"] + d_res["author_h"])
 
             e_res = gen_scene_e(tmp_dir, 2, "24 ĐIỂM", "NĂM NGOÁI", "28,5 ĐIỂM", "NĂM NAY", "BIẾN ĐỘNG ĐIỂM CHUẨN")
             self.assertTrue(os.path.exists(e_res["card"]))
+
+            from visual_composer import gen_scene_f, gen_scene_g
+            f_res = gen_scene_f(tmp_dir, 3, "CÁC BƯỚC", [
+                {"n": "1", "text": "Nộp hồ sơ"},
+                {"n": "2", "text": "Dự thi"},
+                {"n": "3", "text": "Nhận kết quả"},
+            ])
+            self.assertTrue(os.path.exists(f_res["card"]))
+            g_res = gen_scene_g(tmp_dir, 4, "MÔN THI", ["Toán", "Ngữ văn", "Tiếng Anh"])
+            self.assertTrue(os.path.exists(g_res["card"]))
+
+    def test_layout_a_split_contains_full_image(self):
+        """Layout A 2 ảnh: contain (không crop fill khung), giữ nguyên tỷ lệ."""
+        from PIL import Image as PILImage
+        from visual_composer import gen_scene_a, LAYOUT_A_IMG_MAX_H
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            wide = os.path.join(tmp_dir, "wide.png")
+            wide2 = os.path.join(tmp_dir, "wide2.png")
+            PILImage.new("RGB", (800, 200), (200, 80, 80)).save(wide)
+            PILImage.new("RGB", (600, 150), (80, 80, 200)).save(wide2)
+            res = gen_scene_a(tmp_dir, 1, [wide, wide2], ["Caption test"])
+            self.assertTrue(os.path.exists(res["image"]))
+            self.assertLessEqual(res["im_h"], LAYOUT_A_IMG_MAX_H)
+            self.assertLessEqual(res["im_w"], 900)
+            # Hai ảnh ngang fit slot 430×640 → cao ~107, không bị crop fill thành 640
+            self.assertLess(res["im_h"], 250)
+
+            from visual_composer import gen_scene_h, gen_scene_i, gen_scene_j
+            h_res = gen_scene_h(tmp_dir, 5, "TOP 8", "XẾP HẠNG", "TOÀN QUỐC")
+            self.assertTrue(os.path.exists(h_res["card"]))
+            i_res = gen_scene_i(tmp_dir, 6, "LƯU Ý", "Đây chưa phải quyết định cuối cùng.")
+            self.assertTrue(os.path.exists(i_res["card"]))
+            j_res = gen_scene_j(tmp_dir, 7, "Hà Nội", "Công bố điểm chuẩn đợt 1")
+            self.assertTrue(os.path.exists(j_res["card"]))
+
+    def test_wrap_and_easing_helpers(self):
+        from PIL import ImageFont
+        from visual_composer import wrap_text_to_width, make_y_expr, make_kenburns_filter, FONT_BOLD, detect_scene_layout, overlay_y, stack_below, format_article_stamp
+        font = ImageFont.truetype(FONT_BOLD, 60)
+        lines = wrap_text_to_width("Một câu rất dài để kiểm tra chia dòng theo bề rộng pixel thật", font, 380)
+        self.assertGreater(len(lines), 1)
+        expr = make_y_expr(0.0, 2.0, 400)
+        self.assertIn("pow(", expr)
+        kb = make_kenburns_filter("3", "kb_out", 400, 300, 1.0, 3.0)
+        self.assertIn("fade=", kb)
+        self.assertNotIn("crop=", kb)
+        self.assertNotIn("zoompan", kb)
+        stamp = format_article_stamp("Mon, 17 Aug 2026 14:30:00 +0700", "VNExpress")
+        self.assertIn("17/08/2026", stamp)
+        self.assertIn("VNExpress", stamp)
+        self.assertEqual(detect_scene_layout("Hãy chia sẻ video này cho bạn bè nhé!", "cta"), "CTA")
+        self.assertNotEqual(detect_scene_layout("Hãy chia sẻ video này cho bạn bè nhé!", "explain"), "D")
+        from visual_composer import HOOK_IMG_MAX_H, LAYOUT_A_IMG_MAX_H, LAYOUT_B_STAT_TOP, LAYOUT_B_LABEL_TOP
+        self.assertEqual(HOOK_IMG_MAX_H, 420)
+        self.assertEqual(LAYOUT_A_IMG_MAX_H, 640)
+        self.assertEqual(LAYOUT_B_STAT_TOP, 360)
+        self.assertEqual(LAYOUT_B_LABEL_TOP, 800)
+        self.assertEqual(overlay_y(400, 40), 360)
+        self.assertGreaterEqual(stack_below(800, 200, max_bottom=1400), 800)
+        from visual_composer import HEADER_TOP, FOOTER_Y, PROGRESS_Y, CHANNEL_HANDLE
+        self.assertGreaterEqual(HEADER_TOP, 100)
+        self.assertLess(HEADER_TOP, 260)
+        self.assertLess(FOOTER_Y, PROGRESS_Y)
+        self.assertEqual(CHANNEL_HANDLE, "@bantingiaoduc.ai")
+        from visual_composer import fit_card_text, FONT_BLACK, HOOK_CARD_MAX_H, CARD_MAX_W
+        hook = "Chuẩn bị tinh thần nha các bạn, trần học phí đại học sắp có biến động mới đó!"
+        h_lines, h_font, h_h = fit_card_text(
+            hook, FONT_BLACK, CARD_MAX_W - 100, HOOK_CARD_MAX_H,
+            start_size=78, min_size=44, pad_y=40,
+        )
+        joined = " ".join(h_lines)
+        self.assertIn("biến động", joined)
+        self.assertIn("đó", joined)
+        self.assertLessEqual(h_h, HOOK_CARD_MAX_H)
+        self.assertLessEqual(h_font.size, 78)
+
+    def test_storyboard_routes_quote_to_d(self):
+        script = {
+            "scenes": [{
+                "scene": 1,
+                "purpose": "explain",
+                "text": 'Bộ GDĐT cho biết: "Kỳ thi được tổ chức nghiêm túc."',
+                "visuals": []
+            }]
+        }
+        words = [{"word": w, "text": w, "start": i * 0.2, "end": (i + 1) * 0.2} for i, w in enumerate(script["scenes"][0]["text"].split())]
+        sb = generate_visual_storyboard(script, words, duration=4.0)
+        self.assertEqual(sb.scenes[0].layout_type, "D")
+
 
 if __name__ == "__main__":
     unittest.main()

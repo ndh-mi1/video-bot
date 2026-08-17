@@ -19,10 +19,18 @@ Mọi video sản xuất ra BẮT BUỘC phải chứa **ít nhất 2 hình ản
 - **Bắt buộc số lượng & điểm số:** Số lượng thí sinh (`326 thí sinh`, hoặc viết bằng chữ `ba trăm hai mươi sáu thí sinh`), điểm số (`28,63 điểm`), phần trăm (`100%`), tiền tệ (`50 triệu`) BẮT BUỘC chuyển sang **Layout B** hiển thị số đếm động khổng lồ.
 
 **0.3. NGUYÊN TẮC WEB STUDIO 0-TOKEN RE-RENDER:**
-- Web Studio phải cung cấp bộ công cụ Scene Editor cho phép người dùng tùy ý sửa text, chọn Layout (HOOK/A/B/C/CTA), thay số liệu, thêm/đổi ảnh và thêm/xóa phân cảnh.
+- Web Studio phải cung cấp bộ công cụ Scene Editor cho phép người dùng tùy ý sửa text, chọn Layout (HOOK/A–J/CTA), thay số liệu, thêm/đổi ảnh và thêm/xóa phân cảnh.
 - Nút "RENDER LẠI VIDEO (0 TOKEN GEMINI)" phải thực hiện render lại video ngay lập tức bằng FFmpeg mà không gọi lại API Gemini gây tốn token.
 
----
+**0.4. GIỚI HẠN LẶP ẢNH (MAX 2 REUSE):**
+- Cùng một ảnh (file cache hoặc URL gốc) chỉ được xuất hiện **tối đa 2 lần** trong một video.
+- Lần gán thứ 3 trở đi phải chọn ảnh khác (bài báo / Wikipedia / kho nội bộ).
+- Re-render Web Studio vẫn tuân thủ quy tắc này qua `AssetUsageTracker` trong `asset_manager.py`.
+
+**0.5. GEMINI LAYOUT DIRECTOR (PIPELINE CHÍNH):**
+- Sau khi sinh kịch bản, Gemini gợi ý `layout_type` + `card_text` + slot số/trích dẫn — **không** sửa lời nói TTS.
+- Code render cố định theo layout; `detect_scene_layout()` là lưới an toàn fallback.
+- Tắt bằng `python main.py --skip-layout-director`. Re-render Studio = 0 token.
 
 ## 1. Lưới bố cục & Vùng an toàn (Layout Grid & Safe Zone)
 
@@ -52,20 +60,23 @@ Y = 1920 ───────────────────────�
 
 ### SLIDE 0 — HOOK (slide mở đầu)
 - **Mục tiêu:** Giữ chân người xem trong 1 giây đầu.
-- **Y=260-320:** Label nhỏ, dạng chip bo tròn (ví dụ "🔴 BẢN TIN GIÁO DỤC").
+- **Y=100-260:** Header kênh. Trái: chip **BẢN TIN GIÁO DỤC** (tên kênh TikTok). Phải: tem ngày giờ + tên báo (vd. `17/08/2026 14:30 · VNExpress`), không chồng card nội dung (Y≥260) và không chồng nhau.
+- **Y=260-320:** (Hook) không lặp badge giữa màn hình — dùng header cố định suốt video.
+- **Y=1650-1710:** Footer `@bantingiaoduc.ai` căn giữa, **trên** thanh progress (Y=1710).
 - **Y=400-750:** Card chứa CÂU HOOK — chữ cực to, có background card riêng (màu tối bán trong suốt) để chữ nổi bật.
+- **Ảnh minh họa (tuỳ chọn):** Nếu slide Hook có ảnh, đặt ngay dưới card Hook, **max chiều cao 420px**, mép dưới ảnh **≤ Y=1400** (không đâm vùng subtitle).
 - **Subtitle:** Tắt subtitle karaoke trong slide này (chỉ giữ Hook Text).
 
 ### SLIDE 1..N — BODY (mỗi slide = 1 ý chính trong script)
 Luân phiên qua 3 kiểu bố cục slide khác nhau:
 
 **Kiểu A — Slide "Ảnh lớn + Caption"** (dùng khi có hình ảnh minh chứng)
-- **Y=300-1100:** Ảnh bo góc 32px, có shadow glow nổi khối trên nền.
+- **Y=300-940:** Ảnh bo góc 32px, **max chiều cao 640px**, có shadow glow nổi khối trên nền.
 - **Y=1150-1400:** Caption box dạng card chứa tóm tắt ngắn gọn.
 
 **Kiểu B — Slide "Số liệu nổi bật" (Stat Slide)**
-- **Y=400-750:** SỐ LIỆU khổng lồ, dạng con số đếm động.
-- **Y=780-950:** Label mô tả con số.
+- **Y=360-780:** SỐ LIỆU khổng lồ, dạng con số đếm động.
+- **Y=800-950:** Label mô tả con số.
 
 **Kiểu C — Slide "Text-only nhấn mạnh"** (câu nhận định, khái quát)
 - **Y=600-1200:** Text chính giữa card, chia nhiều dòng ngắn, mỗi dòng rise-in tuần tự theo nhịp điệu.
@@ -81,6 +92,31 @@ Luân phiên qua 3 kiểu bố cục slide khác nhau:
 - **2 Box đối xứng:** Vế trái (Trước/Mốc so sánh) nền tối mờ; Vế phải (Hiện nay/Kết quả) nền gradient Cam-Hồng nhấn mạnh.
 - **Mũi tên vector chuyển hướng `➔`** gradient ở chính giữa nối liền 2 box.
 - **Font số tự động co giãn:** Tự động điều chỉnh kích cỡ font (76px → 34px) theo độ dài chuỗi để đảm bảo luôn căn giữa và không tràn viền.
+
+**Kiểu F — Slide "Timeline / Các bước"**
+- Dùng khi tin có quy trình: nộp hồ sơ → thi → công bố, hoặc "trước hết / tiếp theo / cuối cùng".
+- **2–4 hàng đánh số** trong một card: vòng số gradient Cam-Hồng bên trái, mô tả ngắn bên phải.
+- `steps_data`: `{title, items:[{n, text}]}`. Thiếu ≥2 bước thì fallback Layout C.
+
+**Kiểu G — Slide "Danh sách nổi bật"**
+- Dùng khi câu liệt kê 2–4 mục ngắn ("gồm Toán, Văn và Anh").
+- **Pill xếp chồng**, mỗi hàng có thanh accent gradient bên trái.
+- `list_data`: `{title, items:["..."]}`. Thiếu ≥2 mục thì fallback Layout C.
+
+**Kiểu H — Slide "Xếp hạng / Podium"**
+- Dùng khi tin nói TOP N, đứng thứ/hạng N, huy chương vàng/bạc/đồng, thủ khoa / á khoa / quán quân.
+- **Số hạng khổng lồ** gradient Cam-Hồng, nhãn phía dưới (không dùng Layout B cho hạng).
+- `rank_data`: `{value, label, sub}`. Thiếu `value` thì fallback Layout C. `enable_image=false`.
+
+**Kiểu I — Slide "Lưu ý / Cần nhớ"**
+- Dùng khi câu là lưu ý, chưa chốt, phương án lấy ý kiến, cần nhớ.
+- **Chip pill** (LƯU Ý / CHƯA CHỐT / CẦN NHỚ) + 1 câu ngắn canh giữa.
+- `note_data`: `{badge, text}`. `enable_image=false`.
+
+**Kiểu J — Slide "Địa danh"**
+- Dùng khi ý chính là nơi: Hà Nội, TP.HCM, Đà Nẵng, tỉnh/thành phố.
+- **Tên địa danh lớn** + 1 fact ngắn; ảnh Wikipedia/bài báo dưới card nếu có.
+- `place_data`: `{place, fact}`. Thiếu `place` thì fallback Layout C. `enable_image=true`.
 
 ### SLIDE CUỐI — ENDING (slide kết)
 - **Y=550-950:** Câu hỏi/CTA, chữ to vừa, hiệu ứng nhấp nháy nhẹ (pulse) để thu hút tương tác.
@@ -113,7 +149,7 @@ MỌI thành phần tĩnh và text quan trọng đều được đặt trong **C
 
 **Bảng Màu Chữ & Nhấn (Accent Color):**
 - **Màu nhấn chủ đạo (Accent):** Cam → Hồng `#FF6B4A → #EC4899` (dùng cho Progress bar, nền Chip, Glow của Stat).
-- **Background Video:** Nền tối `#12121C` kết hợp 2-3 khối loang (blob) Gradient Cam-Hồng làm mờ nhẹ, chuyển động chậm qua hiệu ứng Ken Burns (Zoompan).
+- **Background Video:** Nền tối `#12121C` kết hợp 2-3 khối loang (blob) Gradient Cam-Hồng làm mờ nhẹ. Nền lặp tĩnh (không zoompan). Ảnh minh họa **không** Ken Burns / pan — chỉ fade in/out.
 
 ---
 

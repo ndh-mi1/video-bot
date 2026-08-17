@@ -9,11 +9,16 @@ from datetime import datetime
 # Force UTF-8 for Windows console
 sys.stdout.reconfigure(encoding='utf-8')
 
-# Các nguồn RSS chuyên mục Giáo dục
+# Các nguồn RSS chuyên mục Giáo dục (chỉ giáo dục — không GitHub/chuyện lạ)
 RSS_SOURCES = [
     {"name": "VNExpress", "url": "https://vnexpress.net/rss/giao-duc.rss"},
     {"name": "Tuổi Trẻ", "url": "https://tuoitre.vn/rss/giao-duc.rss"},
-    {"name": "Dân Trí", "url": "https://dantri.com.vn/rss/giao-duc-huong-nghiep.rss"}
+    {"name": "Dân Trí", "url": "https://dantri.com.vn/rss/giao-duc-huong-nghiep.rss"},
+    {"name": "Thanh Niên", "url": "https://thanhnien.vn/rss/giao-duc.rss"},
+    {"name": "Vietnamnet", "url": "https://vietnamnet.vn/rss/giao-duc.rss"},
+    {"name": "Tiền Phong", "url": "https://www.tienphong.vn/rss/giao-duc-11.rss"},
+    {"name": "Người Lao Động", "url": "https://nld.com.vn/giao-duc.rss"},
+    {"name": "Giáo dục Việt Nam", "url": "https://giaoduc.net.vn/rss.rss"},
 ]
 
 DATA_DIR = "data"
@@ -34,37 +39,48 @@ def generate_id(url):
 
 def fetch_and_normalize():
     candidates = []
-    
+    seen_ids = set()
+
     for source in RSS_SOURCES:
         print(f"Đang crawl nguồn: {source['name']} ({source['url']})")
-        feed = feedparser.parse(source['url'])
-        
-        # Lấy tối đa 10 bài mới nhất mỗi nguồn để tránh file JSON quá lớn
-        for entry in feed.entries[:10]:
-            article_url = entry.link
-            
-            # Xử lý phần mô tả (summary/description)
-            # Dân trí/Tuổi trẻ thường nhúng thẻ <a>, <img> vào summary
+        try:
+            feed = feedparser.parse(source['url'])
+        except Exception as exc:
+            print(f"⚠️ Bỏ qua {source['name']}: {exc}")
+            continue
+        if not getattr(feed, "entries", None):
+            print(f"⚠️ {source['name']} không có bài (feed rỗng hoặc lỗi).")
+            continue
+
+        for entry in feed.entries[:15]:
+            article_url = (entry.get("link") or "").strip()
+            if not article_url:
+                continue
+            cand_id = generate_id(article_url)
+            if cand_id in seen_ids:
+                continue
+
             raw_summary = entry.get('summary', '') or entry.get('description', '')
             clean_summary = clean_html(raw_summary)
-            
-            # Bỏ qua các tin rác không có nội dung
             if not clean_summary or len(clean_summary) < 20:
                 continue
-                
-            published_at = entry.get('published', '')
-            
+
+            published_at = entry.get('published') or entry.get('updated') or datetime.now().isoformat()
+
             candidate = {
-                "id": generate_id(article_url),
-                "title": entry.title,
+                "id": cand_id,
+                "title": entry.get("title") or "",
                 "summary": clean_summary,
                 "url": article_url,
                 "source": source['name'],
                 "published_at": published_at,
                 "crawled_at": datetime.now().isoformat()
             }
+            if not candidate["title"]:
+                continue
+            seen_ids.add(cand_id)
             candidates.append(candidate)
-            
+
     return candidates
 
 def save_candidates(candidates, output_file=OUTPUT_FILE):

@@ -1,114 +1,109 @@
-# 🎬 AI Short Video Factory
+# AI Short Video Factory
 
-> **Local Content Factory** tự động hóa quy trình sản xuất video ngắn (TikTok / YouTube Shorts / Reels) từ tin tức giáo dục hàng ngày, tích hợp cơ chế kiểm duyệt con người (Human-in-the-Loop) qua Web Studio trực quan.
+Local content factory tự động sản xuất video ngắn dọc (TikTok / YouTube Shorts / Reels) từ tin giáo dục: cào bài → viết kịch bản → đọc TTS → ghép hình + phụ đề karaoke → chờ người duyệt trên Web Studio.
 
----
-
-## 🌟 Tính Năng Nổi Bật
-
-* 📡 **Cào tin tức tự động (Milestone 3):** Tự động cào và làm sạch HTML từ các chuyên mục giáo dục uy tín (VNExpress, Tuổi Trẻ, Dân Trí).
-* 🤖 **AI Kịch bản an toàn (Milestone 4):** Gemini 3.5 Flash Lite viết kịch bản TikTok 30-45s theo cấu trúc `Hook ➔ Body ➔ Ending`, ép chặt chỉ dùng số liệu trong bài, chống bịa đặt và chống sao chép nguyên văn.
-* 🎙️ **Giọng đọc & Nhạc nền Studio (Gói B1-B3):** Edge-TTS giọng Nam/Nữ chuẩn tốc độ `+18%`, pitch `-5Hz` (trầm ấm, uy tín), nghỉ `300ms` sau Hook; hòa âm nhạc nền Acoustic/Daily Beetle Stereo 44.1kHz.
-* 📝 **Phụ đề Karaoke Highlight (Gói B4-B5):** Whisper word alignment, hiệu ứng Hook 125px Pop-in Zoom màu Vàng, phụ đề ngắt câu chuẩn xác và nhảy màu từng từ đang phát âm.
-* 🚀 **Full Pipeline 1 chạm (Milestone 5):** Lệnh `python main.py` chạy từ A đến Z với file lock chống xung đột, build nguyên tử (atomic build) và kiểm định video `validate_video()`.
-* 🌐 **Web Review Studio Localhost (Milestone 6):** Giao diện web chạy trực tiếp tại `http://localhost:5000` với video player 9:16, đối chiếu song song bài báo gốc vs kịch bản AI, nút Duyệt / Từ chối 1 chạm và nút Tạo video mới.
+Pipeline **READY**. Phạm vi: **chỉ tin giáo dục**. Không GitHub / chuyện lạ, không TikTok API, không auto-đăng.
 
 ---
 
-## 🚀 Hướng Dẫn Khởi Chạy Nhanh
+## Tính năng
 
-### 1. Cài đặt Môi trường
-Dự án yêu cầu **Python 3.10+** và **FFmpeg** đã được cài đặt vào hệ thống.
+- **Cào tin giáo dục:** VNExpress, Tuổi Trẻ, Dân Trí, Thanh Niên, Vietnamnet, Tiền Phong, Người Lao Động, Giáo dục Việt Nam.
+- **Kịch bản Gemini:** 140–220 từ (~45–60 giây nói), 5–7 cảnh; validate 130–240; retry tự động nếu quá ngắn/dài.
+- **Layout Director (Gemini):** Gợi ý layout + card text sau kịch bản; code render cố định; fallback routing code nếu lỗi.
+- **Hình bắt buộc ≥ 2:** 1 ảnh chụp đoạn bài báo + 1 ảnh minh họa (bài / Wikipedia / kho nội bộ).
+- **Giới hạn lặp ảnh:** Cùng một ảnh tối đa **2 lần** / video.
+- **Chụp bằng chứng bài báo:** Playwright (ưu tiên Chromium đóng gói, rồi Edge, rồi Chrome); nếu không chụp được thì thẻ editorial tối, không còn ô trắng.
+- **Layout kinetic (Dark Glassmorphism):** HOOK, A (ảnh lớn, fit không crop), B (số đếm), C (card chữ), D (trích dẫn), E (so sánh), F (timeline), G (danh sách), H (xếp hạng), I (lưu ý), J (địa danh), CTA. Font **Be Vietnam Pro**, gradient Cam→Hồng `#FF6B4A → #EC4899`.
+- **Web Studio:** `http://localhost:5000` — xem 9:16, đối chiếu bài gốc, sửa scene, đổi layout/ảnh, **render lại 0 token Gemini**.
+- **Lịch hàng ngày:** Windows Task Scheduler — render **3 lần/ngày** lúc **10:00, 15:00, 20:00**. Duyệt trên Studio, đăng TikTok bằng tay.
+
+---
+
+## Cài đặt
+
+Cần **Python 3.10+**, **FFmpeg** trong PATH, và (khuyến nghị) **Microsoft Edge** hoặc `playwright install chromium` để chụp bài báo thật.
 
 ```bash
-# 1. Clone repository
 git clone https://github.com/ndh-mi1/video-bot.git
 cd video-bot
 
-# 2. Tạo và kích hoạt môi trường ảo
 python -m venv .venv
 .\.venv\Scripts\activate
 
-# 3. Cài đặt các thư viện phụ thuộc
 pip install -r requirements.txt
+playwright install chromium
 
-# 4. Cấu hình API Key
-cp .env.example .env
-# Mở file .env và điền GEMINI_API_KEY của bạn
+copy .env.example .env
+# Điền GEMINI_API_KEY vào .env
 ```
+
+Trên Windows, nếu Chromium Playwright chưa cài, engine vẫn thử **Edge** rồi **Chrome** có sẵn trên máy.
 
 ---
 
-### 2. Khởi chạy Web Review Studio (Khuyên Dùng)
+## Chạy
 
-Chỉ cần chạy lệnh sau để mở giao diện quản lý và duyệt video trên trình duyệt:
+### Web Studio (nên dùng)
 
 ```bash
 python review_server.py
 ```
 
-* 🌐 **Địa chỉ truy cập:** [http://localhost:5000](http://localhost:5000)
-* **Các tính năng trên giao diện Web:**
-  * 📱 **Xem Video 9:16:** Trình phát video dọc có đầy đủ âm thanh, nhạc nền và phụ đề karaoke.
-  * 🔍 **Soi số liệu (Fact-checking):** Đặt cạnh nhau bài báo gốc và kịch bản AI để kiểm tra trước khi duyệt.
-  * 🟢 **Nút Duyệt (Approve):** Chuyển video sang thư mục `output/approved/` (sẵn sàng mang đi đăng).
-  * 🔴 **Nút Từ chối (Reject):** Chuyển video sang thư mục `output/rejected/` kèm lý do.
-  * ⚡ **Nút "Tạo video mới":** Bấm nút trên Header để hệ thống tự crawl tin và render video mới ngay lập tức mà không cần dùng terminal!
+Mở [http://localhost:5000](http://localhost:5000): xem video, duyệt / từ chối, sửa scene, tạo video mới.
 
----
+### Pipeline CLI
 
-### 3. Chạy Pipeline Bằng Dòng Lệnh (CLI)
-
-Nếu muốn chạy trực tiếp bằng terminal:
+Luôn dùng Python trong `.venv` (cần Pillow, Whisper, Playwright).
 
 ```bash
-# 1. Chạy mặc định (Tự chọn bài mới, Giọng Nam, render video vào pending_review/)
+# Bài mới, giọng nam, xuất vào output/pending_review/
 python main.py
 
-# 2. Tùy chọn giọng đọc Nữ
 python main.py --voice nu
-
-# 3. Chế độ Dry-Run (Chỉ sinh script xem trước, không render video, không tốn tài nguyên)
 python main.py --dry-run
-
-# 4. Bắt buộc cào lại RSS tin tức mới nhất
 python main.py --force-crawl
-
-# 5. Chỉ định bài báo cụ thể theo ID
 python main.py --candidate-id <id>
 
-# 6. Tùy chọn nhạc nền
-python main.py --music assets/music/track_daily_beetle.mp3
+# Render lại kịch bản có sẵn, không gọi Gemini sinh kịch bản
+python main.py --skip-llm
+
+# Bỏ qua Layout Director (chỉ routing code)
+python main.py --skip-layout-director
+
+# Kịch bản JSON tùy chọn (không ghi đè data/current_script.json)
+python main.py --skip-llm --script data/demo_all_layouts.json --candidate-id b1187032247c6ffced88eb68ec56d97e
 ```
 
-### 4. Tự Động Hóa Hàng Ngày (Windows Task Scheduler — Milestone 7)
-
-Cài đặt để mỗi sáng (ví dụ 07:00 AM) máy tính tự động cào tin mới, viết kịch bản, và render video sẵn vào `output/pending_review/`:
+`data/demo_all_layouts.json` là kịch bản demo đủ layout: HOOK → A → H → B → E → G → F → I → J → D → C → CTA.
 
 ```bash
-# 1. Đăng ký lịch chạy tự động lúc 07:00 sáng mỗi ngày
-python scheduler.py setup --time 07:00
-
-# Hoặc click đúp chuột vào file: setup_scheduler.bat
-
-# 2. Xem trạng thái lịch chạy Windows Task Scheduler
-python scheduler.py status
-
-# 3. Chạy thử nghiệm ngay lập tức (Test Run)
-python scheduler.py run-now
-
-# 4. Hủy bỏ lịch chạy tự động
-python scheduler.py remove
-# Hoặc click đúp chuột vào file: remove_scheduler.bat
+python preview_all_layouts.py
 ```
 
-* 📝 Nhật ký mỗi phiên chạy tự động được lưu trữ chi tiết tại: `logs/daily_runner.log`.
+Frame PNG nằm trong `output/layout_preview/`.
 
----
+### So sánh layout (dev)
 
-### 5. Chạy Kiểm Thử Tự Động (Unit Tests)
+```bash
+python compare_layout_modes.py --script data/current_script.json
+```
 
-Dự án tích hợp bộ test tự động đầy đủ **28 test cases**:
+Render 2 video (Code routing vs Gemini Director) vào `output/compare_layout/` — cùng TTS, khác bố cục slide.
+
+### Lịch tự động (Milestone 7)
+
+```bash
+python scheduler.py setup
+python scheduler.py setup --time 10:00,15:00,20:00
+python scheduler.py status
+python scheduler.py run-now
+python scheduler.py remove
+```
+
+Hoặc `setup_scheduler.bat` / `remove_scheduler.bat`. Log: `logs/daily_runner.log`.
+
+### Test
 
 ```bash
 python -m unittest discover tests
@@ -116,50 +111,45 @@ python -m unittest discover tests
 
 ---
 
-## 📂 Cấu Trúc Thư Mục
+## Cấu trúc
 
 ```text
 video-bot/
 ├── assets/
-│   ├── fonts/NotoSans-Bold.ttf      # Font dự phòng
-│   └── music/                       # Kho nhạc nền studio
-│       ├── track_carefree_acoustic.mp3
-│       └── track_daily_beetle.mp3   # Nhạc nền mặc định
+│   ├── fonts/                 # BeVietnamPro Black / Bold / SemiBold
+│   ├── backgrounds/gradient/  # Nền Cam→Hồng
+│   └── music/                 # Nhạc nền (mặc định: track_daily_beetle)
 ├── data/
-│   ├── candidates.json              # Kho tin tức giáo dục đã crawl sạch
-│   ├── current_script.json          # Kịch bản AI mới nhất
-│   └── processed.json               # Lưu vết ID các bài đã xử lý (chống trùng)
-├── logs/
-│   └── daily_runner.log             # Nhật ký chạy tự động hàng ngày (M7)
+│   ├── candidates.json        # Tin đã crawl
+│   ├── current_script.json    # Kịch bản mới nhất (local, không commit)
+│   ├── demo_all_layouts.json  # Kịch bản demo đủ layout
+│   ├── image_cache/           # Cache ảnh bài / snippet / Wikipedia
+│   └── processed.json         # ID bài đã xử lý
 ├── output/
-│   ├── pending_review/              # Video vừa tạo, chờ duyệt trên Web
-│   ├── approved/                    # Video đã duyệt, sẵn sàng đăng TikTok/Shorts
-│   └── rejected/                    # Video đã hủy
+│   ├── pending_review/        # Chờ duyệt
+│   ├── approved/
+│   └── rejected/
 ├── tests/
-│   ├── test_news.py                 # 4 tests cho Crawler & Schema
-│   ├── test_script.py               # 7 tests cho Gemini Script & Fact-check
-│   ├── test_pipeline.py             # 6 tests cho Orchestrator, Lock, Validation
-│   ├── test_review.py               # 5 tests cho Review Studio & State Transitions
-│   └── test_scheduler.py            # 6 tests cho Daily Automation & Task Scheduler
-├── web/                             # Giao diện Web Review Studio
-│   ├── index.html                   # HTML layout 3 cột tối ưu
-│   ├── style.css                    # Dark Mode CSS gọn gàng, vừa vặn màn hình
-│   └── app.js                       # Logic tương tác, video player, toast
-├── fetch_news.py                    # Module cào tin tức RSS (M3)
-├── generate_script.py               # Module sinh kịch bản AI Gemini (M4)
-├── quick_test.py                    # Engine TTS, Subtitle Highlight & Render
-├── main.py                          # Nhạc trưởng Full Pipeline Orchestrator (M5)
-├── review_server.py                 # Web Server Localhost Review Studio (M6)
-├── scheduler.py                     # Quản lý Windows Task Scheduler CLI (M7)
-├── run_daily.bat                    # Script chạy ngầm hàng ngày (Batch)
-├── run_daily.ps1                    # Script chạy ngầm hàng ngày (PowerShell)
-├── setup_scheduler.bat              # File 1-click cài đặt lịch chạy
-├── remove_scheduler.bat             # File 1-click hủy lịch chạy
-└── README.md                        # Tài liệu hướng dẫn sử dụng
+├── web/                       # Giao diện Studio
+├── main.py                    # Pipeline
+├── review_server.py           # Web Studio
+├── visual_composer.py         # Layout + FFmpeg
+├── screenshot_engine.py       # Chụp / thẻ bằng chứng bài báo
+├── asset_manager.py           # Gán ảnh theo scene
+├── asset_extractor.py         # Lấy ảnh từ DOM bài
+├── fetch_news.py
+├── generate_script.py
+├── layout_director.py         # Gemini Layout Director (Phase C.8)
+├── compare_layout_modes.py    # Dev: so sánh Code vs Gemini layout
+├── preview_all_layouts.py     # Dev: xuất frame PNG từng layout
+├── scheduler.py
+└── check_design_compliance.py
 ```
+
+Video thành phẩm nằm trong `output/pending_review/<timestamp>_<id>/video.mp4`.
 
 ---
 
-## 📜 Giấy Phép & Bản Quyền
+## Giấy phép
 
-Dự án được xây dựng phục vụ mục đích học tập và tự động hóa sản xuất nội dung giáo dục.
+Dự án phục vụ học tập và tự động hóa nội dung giáo dục. Tôn trọng bản quyền bài báo nguồn khi đăng tải.

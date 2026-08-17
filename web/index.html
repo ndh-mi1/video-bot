@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>AI Short Video Factory — Review Studio</title>
-  <link rel="stylesheet" href="/style.css?v=20260815">
+  <link rel="stylesheet" href="/style.css?v=20260817d">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=VT323&display=swap" rel="stylesheet">
@@ -16,8 +16,8 @@
       <div class="header-brand">
         <div class="brand-icon">🎬</div>
         <div class="brand-info">
-          <h1>AI Video Factory</h1>
-          <span class="brand-badge">Review Studio v1.0</span>
+          <h1>Bản Tin Giáo Dục</h1>
+          <span class="brand-badge">@bantingiaoduc.ai · Studio</span>
         </div>
       </div>
       
@@ -142,6 +142,20 @@
             </div>
           </div>
 
+          <!-- Caption đăng tải -->
+          <div class="card-section caption-post-section">
+            <div class="section-title">
+              <span class="icon">📣</span>
+              <h4>Caption đăng TikTok</h4>
+              <button type="button" class="btn btn-secondary btn-sm" id="btnCopyCaption" onclick="copyPostCaption()">
+                Copy
+              </button>
+            </div>
+            <p class="section-desc">Gợi ý Gemini — copy rồi dán khi đăng. Có thể sửa trước khi copy.</p>
+            <textarea id="postCaptionText" class="form-input caption-textarea" rows="3" placeholder="Chưa có caption gợi ý..."></textarea>
+            <div id="postHashtags" class="hashtag-pills"></div>
+          </div>
+
           <!-- Interactive Scene & Element Editor Section -->
           <div id="sceneEditorSection" class="card-section">
             <div class="section-title">
@@ -149,7 +163,7 @@
               <h4>Chỉnh sửa Phân cảnh & Elements</h4>
               <span class="pill pill-accent">0 Token AI</span>
             </div>
-            <p class="section-desc">Tự do sửa text, đổi layout (HOOK / A / B / C / CTA), thay số liệu, thêm/đổi ảnh hoặc thêm phân cảnh mới.</p>
+            <p class="section-desc">Tự do sửa text, đổi layout (HOOK / A–J / CTA), thay số liệu, thêm/đổi ảnh hoặc thêm phân cảnh mới.</p>
             
             <div id="sceneEditorList" class="scene-editor-list">
               <!-- Dynamically populated in app.js -->
@@ -259,6 +273,6 @@
     </div>
   </div>
 
-  <script src="/app.js?v=20260815"></script>
+  <script src="/app.js?v=20260817d"></script>
 </body>
 </html>

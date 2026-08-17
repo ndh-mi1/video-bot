@@ -72,6 +72,18 @@ class TestAssetManager(unittest.TestCase):
         )
         self.assertLess(score_bad, 0.40)
 
+    def test_asset_usage_tracker_max_reuse(self):
+        tracker = asset_manager.AssetUsageTracker(max_reuse=2)
+        img = "data/image_cache/test_photo.jpg"
+        url = "https://cdn.example.com/photo.jpg"
+        tracker.mark_used(img, url)
+        self.assertTrue(tracker.can_use(img))
+        self.assertTrue(tracker.can_use(url))
+        tracker.mark_used(url)
+        self.assertFalse(tracker.can_use(img))
+        self.assertFalse(tracker.can_use(url))
+        self.assertEqual(tracker.usage_count(img), 2)
+
     def test_cross_article_isolation(self):
         """Đảm bảo ảnh của Article A bị từ chối 100% khi xét duyệt cho Article B."""
         cand_art_a = {
@@ -197,6 +209,40 @@ class TestAssetManager(unittest.TestCase):
         # Tổng số visual hợp lệ >= 2
         total_visuals = sum(1 for s in storyboard.scenes for v in s.visuals if v.asset_path)
         self.assertGreaterEqual(total_visuals, 2, "❌ Tổng số visuals trong video nhỏ hơn 2!")
+
+    def test_primary_search_entity_prefers_named_event(self):
+        """Không lấy 4 từ đầu tiêu đề chung chung khi có Olympic / chuyên / đại học."""
+        title = "Học sinh Việt vào top 8 Olympic Tin học quốc tế"
+        entity = asset_manager.get_primary_search_entity(
+            candidate={"title": title},
+            scene_text="Đội tuyển vừa có thành tích mới.",
+            entities=["học sinh", "thí sinh"],
+        )
+        self.assertIn("Olympic", entity)
+        self.assertFalse(entity.lower().startswith("học sinh"))
+
+    def test_title_relevance_and_query_expand(self):
+        self.assertGreater(
+            asset_manager.title_relevance("Đại học Y Hà Nội", "Trường Đại học Y Hà Nội"),
+            0.8,
+        )
+        self.assertEqual(
+            asset_manager.title_relevance("Đại học Y Hà Nội", "Món ăn miền Tây"),
+            0.0,
+        )
+        queries = asset_manager.expand_image_search_queries("chuyên Tuyên Quang")
+        self.assertTrue(any("THPT" in q for q in queries))
+
+    def test_skip_unusable_wiki_files(self):
+        self.assertFalse(asset_manager.is_usable_wiki_image_url("https://upload.wikimedia.org/foo.svg"))
+        self.assertFalse(asset_manager.is_usable_wiki_image_url("https://example.com/commons-logo.png"))
+        self.assertTrue(asset_manager.is_usable_wiki_image_url("https://upload.wikimedia.org/wiki/thumb/a.jpg", width=800))
+        self.assertFalse(asset_manager.is_usable_wiki_image_url("https://upload.wikimedia.org/wiki/tiny.jpg", width=64))
+
+    def test_query_web_image_skips_generic_terms(self):
+        path, url = asset_manager.query_web_image("học sinh")
+        self.assertIsNone(path)
+        self.assertIsNone(url)
 
 if __name__ == "__main__":
     unittest.main()

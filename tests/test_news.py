@@ -65,5 +65,16 @@ class TestNewsCrawler(unittest.TestCase):
 
         print(f"\n[PASSED] Đã kiểm tra {len(candidates)} bài viết. Tất cả đều đạt chuẩn schema và 100% sạch thẻ HTML.")
 
+    def test_rss_sources_education_expanded(self):
+        """Nhiều RSS giáo dục; không lẫn nguồn ngoài giáo dục."""
+        names = [s["name"] for s in RSS_SOURCES]
+        self.assertGreaterEqual(len(RSS_SOURCES), 6)
+        self.assertIn("VNExpress", names)
+        self.assertIn("Thanh Niên", names)
+        self.assertIn("Vietnamnet", names)
+        joined = " ".join(u["url"].lower() for u in RSS_SOURCES)
+        self.assertNotIn("github", joined)
+        self.assertTrue(any("giao-duc" in u["url"].lower() or "giaoduc" in u["url"].lower() for u in RSS_SOURCES))
+
 if __name__ == "__main__":
     unittest.main()

@@ -604,6 +604,30 @@ body {
   color: #bfdbfe;
 }
 
+.caption-textarea {
+  width: 100%;
+  min-height: 72px;
+  resize: vertical;
+  font-size: 13px;
+  line-height: 1.45;
+  margin-top: 6px;
+}
+.hashtag-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.hashtag-pill {
+  font-size: 11px;
+  font-weight: 700;
+  color: #fda4af;
+  background: rgba(236, 72, 153, 0.12);
+  border: 1px solid rgba(236, 72, 153, 0.28);
+  padding: 3px 8px;
+  border-radius: 99px;
+}
+
 .asset-links-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
@@ -1020,6 +1044,56 @@ body {
   border-radius: var(--radius-sm);
 }
 
+.layout-f-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  background: rgba(56, 189, 248, 0.08);
+  border: 1px dashed rgba(56, 189, 248, 0.35);
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+}
+
+.layout-g-fields {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  background: rgba(52, 211, 153, 0.08);
+  border: 1px dashed rgba(52, 211, 153, 0.35);
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+}
+
+.layout-h-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  background: rgba(251, 191, 36, 0.08);
+  border: 1px dashed rgba(251, 191, 36, 0.40);
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+}
+
+.layout-i-fields {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  background: rgba(251, 146, 60, 0.08);
+  border: 1px dashed rgba(251, 146, 60, 0.40);
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+}
+
+.layout-j-fields {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  background: rgba(96, 165, 250, 0.08);
+  border: 1px dashed rgba(96, 165, 250, 0.40);
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+}
+
 .layout-b-fields label {
   font-size: 11px;
   font-weight: 600;
@@ -1040,6 +1114,46 @@ body {
   font-size: 11px;
   font-weight: 600;
   color: #f472b6;
+  margin-bottom: 3px;
+  display: block;
+}
+
+.layout-f-fields label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #38bdf8;
+  margin-bottom: 3px;
+  display: block;
+}
+
+.layout-g-fields label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #34d399;
+  margin-bottom: 3px;
+  display: block;
+}
+
+.layout-h-fields label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #fbbf24;
+  margin-bottom: 3px;
+  display: block;
+}
+
+.layout-i-fields label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #fb923c;
+  margin-bottom: 3px;
+  display: block;
+}
+
+.layout-j-fields label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #60a5fa;
   margin-bottom: 3px;
   display: block;
 }

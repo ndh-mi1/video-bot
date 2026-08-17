@@ -3,11 +3,15 @@ __pycache__/
 .env
 data/processed.json
 data/current_script.json
+data/daily_task.xml
 *.mp4
 *.mp3
 *.m4a
 *.ass
 data/script_*.json
+data/opt_compare/
+data/test_stat_b/
+scratch/
 output/
 .pipeline.lock
 logs/

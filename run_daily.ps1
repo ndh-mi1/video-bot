@@ -17,18 +17,15 @@ $Now = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
 "[$Now] [INFO] Khởi động AI Video Factory Daily Runner (PowerShell)..." | Out-File -FilePath $LogFile -Append -Encoding utf8
 "============================================================" | Out-File -FilePath $LogFile -Append -Encoding utf8
 
-# Kích hoạt venv
-$VenvActivate = Join-Path $ScriptDir ".venv\Scripts\Activate.ps1"
-if (Test-Path $VenvActivate) {
-    & $VenvActivate
-} else {
-    "[$Now] [ERROR] Không tìm thấy virtualenv tại $VenvActivate" | Out-File -FilePath $LogFile -Append -Encoding utf8
+# Gọi python.exe trong venv — không phụ thuộc Activate.ps1
+$Py = Join-Path $ScriptDir ".venv\Scripts\python.exe"
+if (-not (Test-Path $Py)) {
+    "[$Now] [ERROR] Không tìm thấy Python venv tại $Py" | Out-File -FilePath $LogFile -Append -Encoding utf8
     exit 1
 }
 
-# Chạy pipeline
 try {
-    python main.py --force-crawl *>> $LogFile
+    & $Py main.py --force-crawl *>> $LogFile
     $ExitCode = $LASTEXITCODE
     $EndTime = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
     if ($ExitCode -eq 0) {

@@ -1,0 +1,173 @@
+{
+  "candidate_id": "b1187032247c6ffced88eb68ec56d97e",
+  "source_title": "Bản tin giáo dục tổng hợp — demo đủ bố cục",
+  "source_summary": "Bản tin tổng hợp tin giáo dục có thật, dùng để kiểm thử toàn bộ bố cục HOOK, A–J và CTA trong cùng một kịch bản.",
+  "source_url": "https://vnexpress.net/hoc-sinh-viet-vao-top-8-olympic-tin-hoc-quoc-te-5109125.html",
+  "source_name": "VNExpress",
+  "published_at": "Mon, 17 Aug 2026 14:30:00 +0700",
+  "hook": "Bốn tin giáo dục nóng nhất tuần này, bạn đã kịp cập nhật chưa?",
+  "body": "Đoàn Việt Nam giành một huy chương vàng và hai huy chương bạc, đứng thứ tám trong chín mươi hai đội tại Olympic Tin học quốc tế. Học phí đại học trong nước cao nhất hiện được biết tới là tám trăm mười lăm triệu đồng mỗi năm. Kỳ thi vào lớp mười công lập dự kiến giảm từ ba môn xuống còn hai môn, chỉ gồm Toán và Văn. Trước hết thí sinh nộp hồ sơ trực tuyến. Tiếp theo dự thi tốt nghiệp. Cuối cùng dùng giấy chứng nhận để xin visa. Lưu ý đây mới là phương án lấy ý kiến, chưa phải quyết định cuối cùng. Hà Nội sẽ công bố lịch thi riêng cho từng cụm. Về đề văn học sinh giỏi lớp bảy ở Phú Thọ, phó giáo sư Đỗ Ngọc Thống nêu quan điểm rất thẳng thắn. Còn tại Đài Loan, du học sinh Việt được dùng giấy chứng nhận kết quả thi tốt nghiệp để nộp hồ sơ xin visa.",
+  "ending": "Theo dõi kênh để không bỏ lỡ bản tin giáo dục mỗi ngày nhé!",
+  "full_script": "Bốn tin giáo dục nóng nhất tuần này, bạn đã kịp cập nhật chưa? Đoàn Việt Nam giành một huy chương vàng và hai huy chương bạc, đứng thứ tám trong chín mươi hai đội tại Olympic Tin học quốc tế. Học phí đại học trong nước cao nhất hiện được biết tới là tám trăm mười lăm triệu đồng mỗi năm. Kỳ thi vào lớp mười công lập dự kiến giảm từ ba môn xuống còn hai môn, chỉ gồm Toán và Văn. Trước hết thí sinh nộp hồ sơ trực tuyến. Tiếp theo dự thi tốt nghiệp. Cuối cùng dùng giấy chứng nhận để xin visa. Lưu ý đây mới là phương án lấy ý kiến, chưa phải quyết định cuối cùng. Hà Nội sẽ công bố lịch thi riêng cho từng cụm. Về đề văn học sinh giỏi lớp bảy ở Phú Thọ, phó giáo sư Đỗ Ngọc Thống nêu quan điểm rất thẳng thắn. Còn tại Đài Loan, du học sinh Việt được dùng giấy chứng nhận kết quả thi tốt nghiệp để nộp hồ sơ xin visa. Theo dõi kênh để không bỏ lỡ bản tin giáo dục mỗi ngày nhé!",
+  "post_caption": "Việt Nam TOP 8 Olympic Tin học; học phí cao nhất 815 triệu/năm. Bản tin giáo dục tuần này.",
+  "hashtags": ["#bantingiaoduc", "#giaoduc", "#olympic", "#tuyensinh", "#thpt"],
+  "scenes": [
+    {
+      "scene": 1,
+      "purpose": "hook",
+      "visual_intent": "identify_entity",
+      "entities": ["Olympic Tin học quốc tế"],
+      "text": "Bốn tin giáo dục nóng nhất tuần này, bạn đã kịp cập nhật chưa?",
+      "card_text": "Bốn tin giáo dục nóng nhất tuần này",
+      "layout_type": "HOOK",
+      "enable_image": true,
+      "visuals": []
+    },
+    {
+      "scene": 2,
+      "purpose": "explain",
+      "visual_intent": "identify_entity",
+      "entities": ["Olympic Tin học quốc tế"],
+      "text": "Đoàn Việt Nam giành một huy chương vàng và hai huy chương bạc tại Olympic Tin học quốc tế.",
+      "card_text": "Việt Nam đoạt 1 vàng, 2 bạc Olympic Tin học",
+      "layout_type": "A",
+      "enable_image": true,
+      "visuals": []
+    },
+    {
+      "scene": 3,
+      "purpose": "explain",
+      "visual_intent": "show_number",
+      "entities": [],
+      "text": "Đoàn ta đứng thứ tám trong chín mươi hai đội.",
+      "card_text": "Đứng thứ 8 / 92 đội",
+      "rank_data": {"value": "TOP 8", "label": "XẾP HẠNG", "sub": "92 ĐỘI"},
+      "layout_type": "H",
+      "enable_image": false,
+      "visuals": []
+    },
+    {
+      "scene": 4,
+      "purpose": "emphasize_stat",
+      "visual_intent": "show_number",
+      "entities": ["VinUni"],
+      "text": "Học phí đại học trong nước cao nhất hiện được biết tới là tám trăm mười lăm triệu đồng mỗi năm.",
+      "card_text": "",
+      "stat_data": {"value": "815", "label": "TRIỆU ĐỒNG MỖI NĂM — HỌC PHÍ CAO NHẤT"},
+      "layout_type": "B",
+      "enable_image": true,
+      "visuals": []
+    },
+    {
+      "scene": 5,
+      "purpose": "explain",
+      "visual_intent": "no_visual_needed",
+      "entities": [],
+      "text": "Kỳ thi vào lớp mười công lập dự kiến giảm từ ba môn xuống còn hai môn.",
+      "card_text": "",
+      "compare_data": {
+        "left_val": "3 MÔN",
+        "left_lbl": "TRƯỚC ĐÂY",
+        "right_val": "2 MÔN",
+        "right_lbl": "DỰ KIẾN",
+        "title": "THI VÀO LỚP 10"
+      },
+      "layout_type": "E",
+      "enable_image": false,
+      "visuals": []
+    },
+    {
+      "scene": 6,
+      "purpose": "explain",
+      "visual_intent": "no_visual_needed",
+      "entities": [],
+      "text": "Kỳ thi chỉ gồm Toán và Ngữ văn.",
+      "card_text": "",
+      "list_data": {"title": "MÔN THI", "items": ["Toán", "Ngữ văn"]},
+      "layout_type": "G",
+      "enable_image": false,
+      "visuals": []
+    },
+    {
+      "scene": 7,
+      "purpose": "explain",
+      "visual_intent": "no_visual_needed",
+      "entities": [],
+      "text": "Trước hết thí sinh nộp hồ sơ trực tuyến. Tiếp theo dự thi tốt nghiệp. Cuối cùng dùng giấy chứng nhận để xin visa.",
+      "card_text": "",
+      "steps_data": {
+        "title": "CÁC BƯỚC",
+        "items": [
+          {"n": "1", "text": "Nộp hồ sơ trực tuyến"},
+          {"n": "2", "text": "Dự thi tốt nghiệp"},
+          {"n": "3", "text": "Dùng giấy chứng nhận xin visa"}
+        ]
+      },
+      "layout_type": "F",
+      "enable_image": false,
+      "visuals": []
+    },
+    {
+      "scene": 8,
+      "purpose": "explain",
+      "visual_intent": "no_visual_needed",
+      "entities": [],
+      "text": "Lưu ý đây mới là phương án lấy ý kiến, chưa phải quyết định cuối cùng.",
+      "card_text": "",
+      "note_data": {"badge": "CHƯA CHỐT", "text": "Đây mới là phương án lấy ý kiến, chưa phải quyết định cuối cùng."},
+      "layout_type": "I",
+      "enable_image": false,
+      "visuals": []
+    },
+    {
+      "scene": 9,
+      "purpose": "explain",
+      "visual_intent": "identify_entity",
+      "entities": ["Hà Nội"],
+      "text": "Hà Nội sẽ công bố lịch thi riêng cho từng cụm.",
+      "card_text": "Hà Nội công bố lịch thi theo cụm",
+      "place_data": {"place": "Hà Nội", "fact": "Công bố lịch thi theo cụm"},
+      "layout_type": "J",
+      "enable_image": true,
+      "visuals": []
+    },
+    {
+      "scene": 10,
+      "purpose": "explain",
+      "visual_intent": "no_visual_needed",
+      "entities": ["Đỗ Ngọc Thống"],
+      "text": "Về đề văn học sinh giỏi lớp bảy ở Phú Thọ, phó giáo sư Đỗ Ngọc Thống nêu quan điểm rất thẳng thắn.",
+      "card_text": "",
+      "quote_data": {
+        "quote": "Tôi đã không ngủ được cả đêm, không hiểu được vì sao họ lại ra đề ngữ văn cho học sinh lớp 7 như thế.",
+        "author": "PGS.TS ĐỖ NGỌC THỐNG"
+      },
+      "layout_type": "D",
+      "enable_image": false,
+      "visuals": []
+    },
+    {
+      "scene": 11,
+      "purpose": "explain",
+      "visual_intent": "show_document",
+      "entities": ["Đài Loan"],
+      "text": "Còn tại Đài Loan, du học sinh Việt được dùng giấy chứng nhận kết quả thi tốt nghiệp để nộp hồ sơ xin visa.",
+      "card_text": "Đài Loan chấp nhận giấy chứng nhận kết quả thi để xin visa du học",
+      "layout_type": "C",
+      "enable_image": true,
+      "visuals": []
+    },
+    {
+      "scene": 12,
+      "purpose": "cta",
+      "visual_intent": "no_visual_needed",
+      "entities": [],
+      "text": "Theo dõi kênh để không bỏ lỡ bản tin giáo dục mỗi ngày nhé!",
+      "card_text": "Theo dõi để không bỏ lỡ bản tin mỗi ngày",
+      "layout_type": "CTA",
+      "enable_image": false,
+      "visuals": []
+    }
+  ],
+  "needs_review": true
+}

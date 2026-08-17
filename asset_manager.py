@@ -17,6 +17,63 @@ sys.stdout.reconfigure(encoding='utf-8')
 ASSETS_IMAGE_DIR = os.path.join("assets", "images").replace("\\", "/")
 CACHE_IMAGE_DIR = os.path.join("data", "image_cache").replace("\\", "/")
 ASSET_INDEX_FILE = os.path.join("data", "asset_index.json").replace("\\", "/")
+MAX_ASSET_REUSE = 2  # Cùng một ảnh tối đa xuất hiện 2 lần / video
+
+
+def _normalize_asset_key(key: str) -> str:
+    if not key:
+        return ""
+    key = str(key).strip()
+    if "/" in key or "\\" in key:
+        return os.path.normpath(key).replace("\\", "/")
+    return key
+
+
+class AssetUsageTracker:
+    """Theo dõi số lần tái sử dụng ảnh — mỗi ảnh (URL hoặc file cache) tối đa MAX_ASSET_REUSE lần."""
+
+    def __init__(self, max_reuse: int = MAX_ASSET_REUSE):
+        self.max_reuse = max_reuse
+        self._counts: dict[str, int] = {}
+        self._alias: dict[str, str] = {}
+
+    def _resolve(self, key: str) -> str:
+        nk = _normalize_asset_key(key)
+        if not nk:
+            return ""
+        seen = set()
+        while nk in self._alias and nk not in seen:
+            seen.add(nk)
+            nk = self._alias[nk]
+        return nk
+
+    def usage_count(self, key: str) -> int:
+        resolved = self._resolve(key)
+        return self._counts.get(resolved, 0) if resolved else 0
+
+    def can_use(self, *keys: str) -> bool:
+        for key in keys:
+            if not key:
+                continue
+            resolved = self._resolve(key)
+            if resolved and self._counts.get(resolved, 0) >= self.max_reuse:
+                return False
+        return True
+
+    def mark_used(self, *keys: str):
+        primary = _normalize_asset_key(next((k for k in keys if k), ""))
+        if not primary:
+            return
+        canonical = self._resolve(primary)
+        for key in keys:
+            if key:
+                self._alias[_normalize_asset_key(key)] = canonical
+        self._counts[canonical] = self._counts.get(canonical, 0) + 1
+
+    def __contains__(self, key: str) -> bool:
+        """True = đã dùng đủ số lần cho phép → bỏ qua khi chọn ảnh."""
+        return not self.can_use(key)
+
 
 def init_asset_store():
     """Khởi tạo cấu trúc thư mục lưu trữ và file index tài nguyên hình ảnh."""
@@ -62,6 +119,9 @@ def download_and_cache_image(
     LƯU Ý: KHÔNG ghi vào asset_index.json chung để tránh cross-contamination sang bài khác.
     """
     if not image_url or not image_url.startswith("http"):
+        return None
+    path_only = image_url.lower().split("?", 1)[0]
+    if path_only.endswith(".svg"):
         return None
 
     init_asset_store()
@@ -153,12 +213,132 @@ GENERIC_EDUCATION_TERMS = {
     "cac thi sinh", "thi sinh phong thi"
 }
 
+WIKI_USER_AGENT = "VideoBot/1.0 (https://github.com/ndh-mi1/video-bot; education-shorts)"
+WIKI_SKIP_TITLE = re.compile(
+    r"(định hướng|disambiguation|danh sách|list of|\bstub\b|portal:)",
+    re.I,
+)
+WIKI_BAD_FILE = re.compile(
+    r"(icon|commons-logo|wikipedia-logo|edit-clear|ambox|question_book|"
+    r"crystal_clear|wikimedia-button|fileicon|sound-icon|video-icon|"
+    r"padlock|red_pog|location_dot|wiki\.png|poweredby)",
+    re.I,
+)
+SEARCHABLE_ENTITY_PATTERNS = [
+    r"olympic\s+[\wÀ-ỹ]+(?:\s+[\wÀ-ỹ]+){0,5}",
+    r"(?:trường\s+)?(?:thpt\s+)?chuyên\s+[\wÀ-ỹ]+(?:\s+[\wÀ-ỹ]+){0,4}",
+    r"đại\s*học\s+[\wÀ-ỹ]+(?:\s+[\wÀ-ỹ]+){0,5}",
+    r"bộ\s+giáo\s+dục(?:\s+và\s+đào\s+tạo)?",
+    r"visa\s+[\wÀ-ỹ]+(?:\s+[\wÀ-ỹ]+){0,2}",
+]
+
+
 def is_generic_entity(entity: str) -> bool:
     """Kiểm tra xem thực thể có phải là từ khóa chung chung hay không."""
     norm = normalize_text_key(entity)
     if not norm or len(norm.split()) < 2:
         return True
     return norm in GENERIC_EDUCATION_TERMS
+
+
+def title_relevance(query: str, title: str) -> float:
+    """Tỷ lệ token truy vấn xuất hiện trong tiêu đề trang/ảnh Wikipedia."""
+    q_tokens = {t for t in normalize_text_key(query).split() if len(t) > 1}
+    t_tokens = {t for t in normalize_text_key(title).split() if len(t) > 1}
+    if not q_tokens or not t_tokens:
+        return 0.0
+    return len(q_tokens & t_tokens) / len(q_tokens)
+
+
+def extract_searchable_entity_from_text(text: str) -> Optional[str]:
+    """Lấy tên riêng có thể tra cứu (Olympic, chuyên, đại học...) từ tiêu đề/câu."""
+    if not text:
+        return None
+    for pattern in SEARCHABLE_ENTITY_PATTERNS:
+        match = re.search(pattern, text, flags=re.I)
+        if not match:
+            continue
+        entity = re.sub(r"\s+", " ", match.group(0)).strip(" ,.-")
+        if entity and not is_generic_entity(entity):
+            return entity
+    return None
+
+
+def expand_image_search_queries(entity_name: str) -> List[str]:
+    """Sinh vài biến thể tên để Wikipedia/Commons dễ khớp hơn."""
+    name = (entity_name or "").strip()
+    if not name:
+        return []
+    queries = [name]
+    low = name.lower()
+    if low.startswith("chuyên ") and "thpt" not in low:
+        queries.insert(0, f"Trường THPT {name}")
+    elif "đại học" in low and not low.startswith("trường"):
+        queries.insert(0, f"Trường {name}")
+    seen: set = set()
+    ordered: List[str] = []
+    for query in queries:
+        key = normalize_text_key(query)
+        if key and key not in seen:
+            seen.add(key)
+            ordered.append(query)
+    return ordered
+
+
+def is_usable_wiki_image_url(image_url: str, width: Optional[int] = None) -> bool:
+    """Bỏ SVG, icon wiki, thumbnail quá nhỏ — FFmpeg/PIL khó dùng cho video."""
+    if not image_url or not image_url.startswith("http"):
+        return False
+    path_only = image_url.lower().split("?", 1)[0]
+    if path_only.endswith(".svg") or "/svg/" in path_only:
+        return False
+    if WIKI_BAD_FILE.search(image_url):
+        return False
+    if width is not None and width < 280:
+        return False
+    return True
+
+
+def wiki_api_json(url: str, timeout: int = 8) -> dict:
+    req = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": WIKI_USER_AGENT,
+            "Accept": "application/json",
+        },
+    )
+    with urllib.request.urlopen(req, timeout=timeout) as response:
+        return json.loads(response.read().decode("utf-8"))
+
+
+def wiki_opensearch(base: str, query: str, limit: int = 8) -> List[str]:
+    url = (
+        f"{base}/w/api.php?action=opensearch&search={urllib.parse.quote(query)}"
+        f"&limit={limit}&namespace=0&format=json"
+    )
+    data = wiki_api_json(url)
+    if isinstance(data, list) and len(data) > 1:
+        return [title for title in data[1] if title]
+    return []
+
+
+def wiki_page_thumbnail(base: str, title: str) -> Optional[Tuple[str, int]]:
+    url = (
+        f"{base}/w/api.php?action=query&titles={urllib.parse.quote(title)}"
+        "&prop=pageimages|pageprops&piprop=thumbnail&pithumbsize=1000&format=json"
+    )
+    data = wiki_api_json(url)
+    pages = data.get("query", {}).get("pages", {})
+    for page in pages.values():
+        if "disambiguation" in (page.get("pageprops") or {}):
+            return None
+        thumb = page.get("thumbnail") or {}
+        source = thumb.get("source")
+        width = int(thumb.get("width") or 0)
+        if source and is_usable_wiki_image_url(source, width):
+            return source, width
+    return None
+
 
 def get_primary_search_entity(candidate: Optional[dict] = None, scene_text: str = "", entities: Optional[List[str]] = None) -> str:
     """Trích xuất thực thể hoặc chủ đề trọng tâm nhất của bài báo để tìm kiếm ảnh minh họa."""
@@ -167,18 +347,39 @@ def get_primary_search_entity(candidate: Optional[dict] = None, scene_text: str 
             if not is_generic_entity(ent):
                 return ent
 
+    haystacks = []
+    if candidate and candidate.get("title"):
+        haystacks.append(candidate["title"])
+    if scene_text:
+        haystacks.append(scene_text)
+    if candidate and candidate.get("summary"):
+        haystacks.append(candidate["summary"][:400])
+
+    for text in haystacks:
+        found = extract_searchable_entity_from_text(text)
+        if found:
+            return found
+
     if candidate and candidate.get("title"):
         title = candidate["title"]
-        # Loại bỏ các tiền tố báo chí
-        clean_title = re.sub(r'^(đáp án|đề thi|kết quả|hướng dẫn|thông báo|bí quyết|lịch thi|tra cứu)\s*', '', title, flags=re.I)
-        # Tìm cụm danh từ riêng (chuyên X, đại học Y, trường Z...)
-        m = re.search(r'(chuyên\s+[a-zA-ZÀ-ỹ\s]+|đại\s*học\s+[a-zA-ZÀ-ỹ\s]+|trường\s+[a-zA-ZÀ-ỹ\s]+)', clean_title, flags=re.I)
-        if m:
-            return m.group(1).strip()
-        words = clean_title.split()
-        return " ".join(words[:4])
+        clean_title = re.sub(
+            r"^(đáp án|đề thi|kết quả|hướng dẫn|thông báo|bí quyết|lịch thi|tra cứu)\s*",
+            "",
+            title,
+            flags=re.I,
+        )
+        tokens = [
+            word for word in clean_title.split()
+            if normalize_text_key(word) not in VIETNAMESE_STOPWORDS
+            and len(word) > 2
+            and normalize_text_key(word) not in GENERIC_EDUCATION_TERMS
+        ]
+        if tokens:
+            phrase = " ".join(tokens[:5])
+            if not is_generic_entity(phrase):
+                return phrase
 
-    return scene_text[:30]
+    return ""
 
 def score_candidate_relevance(
     cand: Dict,
@@ -331,64 +532,85 @@ def find_matching_local_asset(query: str, entities: Optional[List[str]] = None, 
 
 def query_web_image(entity_name: str, prefix_id: str = "web", used_assets: Optional[set] = None) -> Tuple[Optional[str], Optional[str]]:
     """
-    Tìm kiếm ảnh thực thể/chủ đề từ Wikipedia tiếng Việt và Wikimedia Commons.
+    Tìm ảnh thực thể trên Wikipedia (vi → en) rồi Wikimedia Commons.
+    Chấm điểm tiêu đề trang so với truy vấn, bỏ trang định hướng / icon / SVG.
     """
-    if not entity_name or len(entity_name.strip()) < 2:
+    if not entity_name or is_generic_entity(entity_name):
         return None, None
 
-    import requests
+    search_queries = expand_image_search_queries(entity_name)
+    wiki_bases = ("https://vi.wikipedia.org", "https://en.wikipedia.org")
+    scored: List[Tuple[float, str, str]] = []
 
-    search_queries = [entity_name.strip()]
-    if entity_name.lower().startswith("chuyên "):
-        search_queries.insert(0, f"Trường THPT {entity_name.strip()}")
-    elif "đại học" in entity_name.lower() and not entity_name.lower().startswith("trường"):
-        search_queries.insert(0, f"Trường {entity_name.strip()}")
+    for query in search_queries:
+        for base in wiki_bases:
+            try:
+                titles = wiki_opensearch(base, query, limit=8)
+            except Exception as err:
+                print(f"⚠️ Lỗi opensearch Wikipedia ({base}) '{query}': {err}")
+                continue
+            for title in titles:
+                if WIKI_SKIP_TITLE.search(title):
+                    continue
+                score = title_relevance(query, title)
+                if score < 0.34:
+                    continue
+                try:
+                    thumb = wiki_page_thumbnail(base, title)
+                except Exception as err:
+                    print(f"⚠️ Lỗi thumbnail '{title}': {err}")
+                    continue
+                if not thumb:
+                    continue
+                img_url, _width = thumb
+                if used_assets and img_url in used_assets:
+                    continue
+                scored.append((score, img_url, f"Wikipedia:{title}"))
 
-    headers = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AI-Video-Bot/1.0'}
-
-    for q in search_queries:
         try:
-            query_enc = urllib.parse.quote(q)
-            # 1. Tra cứu Wikipedia tiếng Việt
-            url_wiki = f"https://vi.wikipedia.org/w/api.php?action=query&prop=pageimages&generator=search&gsrsearch={query_enc}&gsrlimit=3&format=json&pithumbsize=1000"
-            r = requests.get(url_wiki, headers=headers, timeout=6)
-            data = r.json()
-            if "query" in data and "pages" in data["query"]:
-                for k, v in data["query"]["pages"].items():
-                    if "thumbnail" in v and "source" in v["thumbnail"]:
-                        img_url = v["thumbnail"]["source"]
-                        if used_assets and img_url in used_assets:
-                            continue
-                        local_path = download_and_cache_image(
-                            image_url=img_url,
-                            prefix_id=f"web_{prefix_id}",
-                            source_name="Wikipedia"
-                        )
-                        if local_path and os.path.exists(local_path):
-                            return local_path, img_url
+            commons_url = (
+                "https://commons.wikimedia.org/w/api.php?action=query"
+                f"&generator=search&gsrsearch={urllib.parse.quote(query)}"
+                "&gsrnamespace=6&gsrlimit=8&prop=imageinfo"
+                "&iiprop=url|size|mime&iiurlwidth=1000&format=json"
+            )
+            data_c = wiki_api_json(commons_url)
+            pages = (data_c.get("query") or {}).get("pages") or {}
+            for page in pages.values():
+                file_title = (page.get("title") or "").replace("File:", "")
+                if WIKI_SKIP_TITLE.search(file_title) or WIKI_BAD_FILE.search(file_title):
+                    continue
+                infos = page.get("imageinfo") or []
+                if not infos:
+                    continue
+                info = infos[0]
+                mime = (info.get("mime") or "").lower()
+                if mime.startswith("image/svg"):
+                    continue
+                img_url = info.get("thumburl") or info.get("url")
+                width = int(info.get("thumbwidth") or info.get("width") or 0)
+                if not img_url or not is_usable_wiki_image_url(img_url, width):
+                    continue
+                if used_assets and img_url in used_assets:
+                    continue
+                score = max(title_relevance(query, file_title), 0.25)
+                scored.append((score, img_url, f"Commons:{file_title}"))
+        except Exception as err:
+            print(f"⚠️ Lỗi Wikimedia Commons '{query}': {err}")
 
-            # 2. Tra cứu Wikimedia Commons nếu Wikipedia không có ảnh trực tiếp
-            url_commons = f"https://commons.wikimedia.org/w/api.php?action=query&generator=search&gsrsearch={query_enc}&gsrnamespace=6&prop=imageinfo&iiprop=url&pithumbsize=1000&format=json"
-            r_c = requests.get(url_commons, headers=headers, timeout=6)
-            data_c = r_c.json()
-            if "query" in data_c and "pages" in data_c["query"]:
-                for k, v in data_c["query"]["pages"].items():
-                    if "imageinfo" in v and v["imageinfo"]:
-                        img_info = v["imageinfo"][0]
-                        img_url = img_info.get("thumburl") or img_info.get("url")
-                        if img_url:
-                            if used_assets and img_url in used_assets:
-                                continue
-                            local_path = download_and_cache_image(
-                                image_url=img_url,
-                                prefix_id=f"commons_{prefix_id}",
-                                source_name="Wikimedia Commons"
-                            )
-                            if local_path and os.path.exists(local_path):
-                                return local_path, img_url
-        except Exception as e:
-            print(f"⚠️ Lỗi tìm ảnh trực tuyến cho '{q}': {e}")
+    scored.sort(key=lambda item: item[0], reverse=True)
+    seen_urls: set = set()
+    for _score, img_url, source_label in scored:
+        if img_url in seen_urls:
             continue
+        seen_urls.add(img_url)
+        local_path = download_and_cache_image(
+            image_url=img_url,
+            prefix_id=f"web_{prefix_id}",
+            source_name=source_label.split(":", 1)[0],
+        )
+        if local_path and os.path.exists(local_path):
+            return local_path, img_url
 
     return None, None
 
@@ -399,7 +621,7 @@ def select_best_visual_for_scene(
     asset_query: str,
     article_candidates: List[Dict],
     article_meta: Optional[Dict] = None,
-    used_assets: Optional[set] = None
+    used_assets: Optional[Any] = None
 ) -> Tuple[Optional[str], str, float, Optional[Dict]]:
     """
     Lựa chọn visual tối ưu nhất cho một scene theo thứ tự ưu tiên:
@@ -417,6 +639,9 @@ def select_best_visual_for_scene(
     best_breakdown = {}
 
     for cand in article_candidates:
+        asset_url = cand.get("asset_url", "")
+        if used_assets and asset_url in used_assets:
+            continue
         score, breakdown = score_candidate_relevance(
             cand=cand,
             scene_text=scene_text,
@@ -464,20 +689,23 @@ def select_best_visual_for_scene(
         )
         if snippet_file and os.path.exists(snippet_file):
             norm_snip_file = snippet_file.replace("\\", "/")
-            provenance = {
-                "source_type": "article_screenshot",
-                "source_name": src_name,
-                "source_url": src_url,
-                "original_asset_url": norm_snip_file,
-                "caption": f"Trích dẫn bài báo: {headline}",
-                "score": 0.88,
-                "intent": visual_intent
-            }
-            return snippet_file, "article_screenshot", 0.88, provenance
+            if used_assets and norm_snip_file in used_assets:
+                pass
+            else:
+                provenance = {
+                    "source_type": "article_screenshot",
+                    "source_name": src_name,
+                    "source_url": src_url,
+                    "original_asset_url": norm_snip_file,
+                    "caption": f"Trích dẫn bài báo: {headline}",
+                    "score": 0.88,
+                    "intent": visual_intent
+                }
+                return snippet_file, "article_screenshot", 0.88, provenance
 
     # Tầng 3: Tìm trong kho Local Curated Assets
     local_match = find_matching_local_asset(query=asset_query or scene_text, entities=entities, used_assets=used_assets)
-    if local_match:
+    if local_match and (not used_assets or local_match not in used_assets):
         norm_local = local_match.replace("\\", "/")
         provenance = {
             "source_type": "curated_local",
@@ -644,7 +872,7 @@ def resolve_storyboard_assets(storyboard, candidate: Optional[dict] = None):
             source_name=candidate.get("source", "Báo chí")
         )
 
-    used_asset_paths = set()
+    used_asset_paths = AssetUsageTracker()
 
     # Vòng 1: Quét và gán asset cho các visual elements đã được định nghĩa
     for idx, scene in enumerate(storyboard.scenes):
@@ -686,12 +914,14 @@ def resolve_storyboard_assets(storyboard, candidate: Optional[dict] = None):
             # 2. ELEMENT DO USER TÙY CHỈNH: GIỮ NGUYÊN 100%
             if vis.style.get("provenance", {}).get("source_type") == "user_custom":
                 if vis.asset_path and os.path.exists(vis.asset_path):
-                    used_asset_paths.add(vis.asset_path)
+                    prov = vis.style.get("provenance", {})
+                    used_asset_paths.mark_used(vis.asset_path, prov.get("original_asset_url", ""))
                 continue
 
             # 3. NẾU ELEMENT ĐÃ CÓ ẢNH HỢP LỆ TRÊN ĐĨA -> GIỮ NGUYÊN
             if vis.asset_path and os.path.exists(vis.asset_path):
-                used_asset_paths.add(vis.asset_path)
+                prov = vis.style.get("provenance") if vis.style.get("provenance") else {}
+                used_asset_paths.mark_used(vis.asset_path, prov.get("original_asset_url", ""))
                 if not vis.style.get("provenance"):
                     vis.style["provenance"] = {
                         "source_type": vis.type,
@@ -724,7 +954,7 @@ def resolve_storyboard_assets(storyboard, candidate: Optional[dict] = None):
                     vis.asset_path = asset_path
                     vis.type = v_type
                     vis.style["provenance"] = prov
-                    used_asset_paths.add(prov.get("original_asset_url", asset_path))
+                    used_asset_paths.mark_used(asset_path, prov.get("original_asset_url", ""))
                 else:
                     if vis.type != "stat":
                         vis.asset_path = None
@@ -762,6 +992,7 @@ def resolve_storyboard_assets(storyboard, candidate: Optional[dict] = None):
                     target_scene = s3
 
             if target_scene:
+                target_scene.enable_image = True
                 src_url = candidate.get("url") or candidate.get("source_url") or ""
                 src_name = candidate.get("source") or candidate.get("source_name") or "Tin tức"
                 headline = candidate.get("title") or "Bản tin thời sự"
@@ -772,17 +1003,16 @@ def resolve_storyboard_assets(storyboard, candidate: Optional[dict] = None):
                     headline=headline,
                     quote_text=target_scene.text
                 )
-                if snippet_file and os.path.exists(snippet_file):
+                if snippet_file and os.path.exists(snippet_file) and used_asset_paths.can_use(snippet_file):
                     prov = {
                         "source_type": "article_screenshot",
                         "source_name": src_name,
                         "source_url": src_url,
-                        "original_asset_url": src_url,
+                        "original_asset_url": snippet_file,
                         "caption": f"Trích dẫn bài báo: {headline}",
                         "score": 0.90,
                         "intent": "show_document"
                     }
-                    # Tìm slot visual không phải stat và không phải user_custom để ghi vào
                     slot = next((v for v in target_scene.visuals if v.type not in ("stat", "no_visual_needed") and v.style.get("provenance", {}).get("source_type") != "user_custom"), None)
                     if slot:
                         slot.type = "article_screenshot"
@@ -797,7 +1027,7 @@ def resolve_storyboard_assets(storyboard, candidate: Optional[dict] = None):
                             end=round(max(target_scene.start + 1.5, target_scene.end - 0.2), 2),
                             style={"provenance": prov}
                         ))
-                    used_asset_paths.add(src_url)
+                    used_asset_paths.mark_used(snippet_file, prov.get("original_asset_url", ""))
 
         # 2. Bảo đảm có Ảnh minh họa từ bài báo hoặc từ mạng
         if not has_photo:
@@ -810,6 +1040,7 @@ def resolve_storyboard_assets(storyboard, candidate: Optional[dict] = None):
                     target_scene = s2
 
             if target_scene:
+                target_scene.enable_image = True
                 # Ưu tiên lấy ảnh từ article_candidates nếu có
                 photo_path = None
                 prov_photo = None
@@ -867,7 +1098,7 @@ def resolve_storyboard_assets(storyboard, candidate: Optional[dict] = None):
                             end=round(max(target_scene.start + 1.5, target_scene.end - 0.2), 2),
                             style={"provenance": prov_photo}
                         ))
-                    used_asset_paths.add(prov_photo.get("original_asset_url", photo_path))
+                    used_asset_paths.mark_used(photo_path, prov_photo.get("original_asset_url", ""))
 
     total_valid_visuals = sum(1 for s in storyboard.scenes for v in s.visuals if v.asset_path and os.path.exists(v.asset_path))
     print(f"🖼️ [Asset Manager] Đã ánh xạ thành công {total_valid_visuals} visual assets (Bảo đảm: 1 screenshot bài báo + 1 ảnh minh họa).")

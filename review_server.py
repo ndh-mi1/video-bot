@@ -34,6 +34,21 @@ gen_state = {
 }
 gen_lock = threading.Lock()
 
+_AFC_NOISE = "Direct use of automatic function calling"
+
+
+def extract_pipeline_error(stdout: str = "", stderr: str = "") -> str:
+    """Lấy dòng lỗi thật, bỏ cảnh báo AFC của SDK Gemini trên stderr."""
+    combined = "\n".join(part for part in (stdout or "", stderr or "") if part)
+    lines = [ln.strip() for ln in combined.splitlines() if ln.strip() and _AFC_NOISE not in ln]
+    for line in reversed(lines):
+        if line.startswith("❌") or "RuntimeError" in line or "Error" in line or "Lỗi" in line:
+            return line[:800]
+    if lines:
+        return "\n".join(lines[-8:])[:800]
+    leftover = combined.replace(_AFC_NOISE, "").strip()
+    return leftover[:800] if leftover else "Không rõ lỗi pipeline"
+
 class ReviewManager:
     """Quản lý các thao tác duyệt và chuyển đổi trạng thái thư mục video."""
     
@@ -62,6 +77,8 @@ class ReviewManager:
                         "hook": "",
                         "body": "",
                         "ending": "",
+                        "post_caption": "",
+                        "hashtags": [],
                         "source_summary": "",
                         "word_count": 0,
                         "estimated_duration_sec": 0,
@@ -80,6 +97,8 @@ class ReviewManager:
                                 "hook": sdata.get("hook", ""),
                                 "body": sdata.get("body", ""),
                                 "ending": sdata.get("ending", ""),
+                                "post_caption": sdata.get("post_caption", ""),
+                                "hashtags": sdata.get("hashtags") or [],
                                 "source_summary": sdata.get("source_summary", ""),
                                 "word_count": sdata.get("word_count", 0),
                                 "estimated_duration_sec": sdata.get("estimated_duration_sec", 0),
@@ -91,6 +110,14 @@ class ReviewManager:
                                 "visual_storyboard": sdata.get("visual_storyboard"),
                                 "scenes": sdata.get("scenes")
                             })
+                            if not item_info.get("post_caption"):
+                                from generate_script import normalize_post_meta
+                                normalize_post_meta(item_info, {
+                                    "source": item_info.get("source"),
+                                    "title": item_info.get("title"),
+                                })
+                                item_info["post_caption"] = item_info.get("post_caption", "")
+                                item_info["hashtags"] = item_info.get("hashtags") or []
                         except Exception as e:
                             print(f"Lỗi đọc {script_path}: {e}")
 
@@ -239,7 +266,8 @@ class ReviewManager:
         from quick_test import generate_tts, mix_audio, generate_segments, get_duration
         from visual_composer import (
             VisualStoryboard, Scene, VisualElement, Position,
-            build_composed_ass, render_storyboard_video, extract_real_metric_or_stat, align_scenes_with_words
+            build_composed_ass, render_storyboard_video, extract_real_metric_or_stat, align_scenes_with_words,
+            CHANNEL_DISPLAY_NAME, CHANNEL_HANDLE, format_article_stamp,
         )
         from asset_manager import download_and_cache_image
 
@@ -341,6 +369,11 @@ class ReviewManager:
                     "right_lbl": sc_in.get("comp_right_lbl", "").strip(),
                     "title": sc_in.get("comp_title", "").strip()
                 }
+                steps_dict = sc_in.get("steps_data") or {}
+                list_dict = sc_in.get("list_data") or {}
+                rank_dict = sc_in.get("rank_data") or {}
+                note_dict = sc_in.get("note_data") or {}
+                place_dict = sc_in.get("place_data") or {}
 
                 updated_scenes_data.append({
                     "scene": idx,
@@ -350,6 +383,11 @@ class ReviewManager:
                     "stat_data": stat_dict,
                     "quote_data": quote_dict,
                     "compare_data": comp_dict,
+                    "steps_data": steps_dict,
+                    "list_data": list_dict,
+                    "rank_data": rank_dict,
+                    "note_data": note_dict,
+                    "place_data": place_dict,
                     "layout_type": layout_type,
                     "enable_image": sc_in.get("enable_image", True),
                     "visuals": visuals_list,
@@ -441,6 +479,11 @@ class ReviewManager:
                     sc.stat_data = user_sc.get("stat_data", {})
                     sc.quote_data = user_sc.get("quote_data", {})
                     sc.compare_data = user_sc.get("compare_data", {})
+                    sc.steps_data = user_sc.get("steps_data", {})
+                    sc.list_data = user_sc.get("list_data", {})
+                    sc.rank_data = user_sc.get("rank_data", {})
+                    sc.note_data = user_sc.get("note_data", {})
+                    sc.place_data = user_sc.get("place_data", {})
                     sc.enable_image = user_sc.get("enable_image", True)
                     vis_objs = []
                     for v_dict in user_sc.get("visuals", []):
@@ -489,7 +532,14 @@ class ReviewManager:
 
             # 7. Render Video qua FFmpeg
             print(f"🎬 [Re-render] Đang render video mới {new_item_id} (0 token Gemini)...")
-            render_storyboard_video(audio_mixed_path, subtitle_ass_path, bg_video, video_mp4_path, storyboard=storyboard, timeout_sec=180)
+            stamp = format_article_stamp(script_data.get("published_at", ""), script_data.get("source_name", ""))
+            render_storyboard_video(
+                audio_mixed_path, subtitle_ass_path, bg_video, video_mp4_path,
+                storyboard=storyboard, timeout_sec=180,
+                category_title=CHANNEL_DISPLAY_NAME,
+                channel_handle=CHANNEL_HANDLE,
+                article_stamp=stamp,
+            )
 
             # 8. Lưu script.json và visual_storyboard.json vào folder mới
             script_data["id"] = new_item_id
@@ -545,7 +595,7 @@ def background_generate_worker():
                 print("🎉 [API Generate] Tạo video mới thành công!")
             else:
                 gen_state["last_result"] = "error"
-                gen_state["last_error"] = res.stderr or res.stdout
+                gen_state["last_error"] = extract_pipeline_error(res.stdout, res.stderr)
                 print(f"❌ [API Generate] Lỗi khi tạo video: {gen_state['last_error']}")
     except Exception as e:
         with gen_lock:

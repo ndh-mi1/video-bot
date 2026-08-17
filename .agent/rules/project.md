@@ -11,7 +11,14 @@ Developer:
 - Every module must be independently testable
 
 Primary goal:
-Generate 30-60 second Vietnamese vertical videos about educational news.
+Generate 30-60 second Vietnamese vertical videos about educational news (THPT / university / admissions only).
+Do not implement GitHub, weird facts, or other non-education sources unless the user explicitly changes scope.
+Do not implement TikTok/YouTube upload APIs, Developer apps, or analytics scraping unless the user explicitly asks.
+
+Operating model (2026-08-18):
+- Auto-render 3 times/day at 10:00, 15:00, 20:00 into `output/pending_review/`.
+- Human reviews in Web Studio and uploads to TikTok by hand.
+- Do not start new product features unless the user reports a real clip bug or gives an explicit task.
 
 Rules:
 - Do not introduce database unless necessary

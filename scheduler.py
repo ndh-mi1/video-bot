@@ -12,35 +12,136 @@ TASK_NAME = "AIVideoFactory_Daily"
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 BAT_RUNNER = os.path.join(BASE_DIR, "run_daily.bat")
 LOG_FILE = os.path.join(BASE_DIR, "logs", "daily_runner.log")
+DEFAULT_RUN_TIMES = ("10:00", "15:00", "20:00")
+DEFAULT_TIME_ARG = ",".join(DEFAULT_RUN_TIMES)
 
 class SchedulerManager:
     """Quản lý Windows Task Scheduler tự động hóa sản xuất video hàng ngày."""
 
     @staticmethod
-    def setup_task(time_str: str = "07:00") -> tuple[bool, str]:
+    def parse_run_times(time_str: str | None) -> tuple[list[str], str]:
+        """Tách 'HH:MM' hoặc 'HH:MM,HH:MM,...'. Trả (danh sách, thông báo lỗi)."""
+        raw = (time_str or DEFAULT_TIME_ARG).strip()
+        parts = [p.strip() for p in raw.split(",") if p.strip()]
+        if not parts:
+            return [], "Thiếu giờ chạy (ví dụ 10:00,15:00,20:00)."
+        times = []
+        for p in parts:
+            if not re.match(r"^\d{2}:\d{2}$", p):
+                return [], f"Định dạng thời gian không hợp lệ: '{p}' (yêu cầu HH:MM, ví dụ 10:00)."
+            hour, minute = int(p[:2]), int(p[3:])
+            if hour > 23 or minute > 59:
+                return [], f"Giờ không hợp lệ: '{p}'."
+            times.append(p)
+        return times, ""
+
+    @staticmethod
+    def build_task_xml(times=None) -> str:
+        """XML Task Scheduler: 1 hoặc nhiều mốc mỗi ngày; chạy khi pin, đánh thức máy, bù lịch nếu lỡ giờ."""
+        if isinstance(times, str):
+            parsed, err = SchedulerManager.parse_run_times(times)
+            if err:
+                raise ValueError(err)
+            times = parsed
+        times = list(times) if times else list(DEFAULT_RUN_TIMES)
+        now = datetime.now()
+        trigger_blocks = []
+        for time_str in times:
+            hour, minute = time_str.split(":")
+            start = now.replace(hour=int(hour), minute=int(minute), second=0, microsecond=0)
+            start_boundary = start.strftime("%Y-%m-%dT%H:%M:%S")
+            trigger_blocks.append(
+                f"""    <CalendarTrigger>
+      <StartBoundary>{start_boundary}</StartBoundary>
+      <Enabled>true</Enabled>
+      <ScheduleByDay>
+        <DaysInterval>1</DaysInterval>
+      </ScheduleByDay>
+    </CalendarTrigger>"""
+            )
+        triggers_xml = "\n".join(trigger_blocks)
+        cmd = os.path.abspath(BAT_RUNNER)
+        workdir = os.path.abspath(BASE_DIR)
+
+        def xml_escape(value: str) -> str:
+            return (
+                value.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace('"', "&quot;")
+            )
+
+        slots = ", ".join(times)
+        return f'''<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>AI Short Video Factory — cào tin giáo dục và render 1 video/lần vào pending_review ({slots})</Description>
+  </RegistrationInfo>
+  <Triggers>
+{triggers_xml}
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <AllowHardTerminate>true</AllowHardTerminate>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
+    <IdleSettings>
+      <StopOnIdleEnd>false</StopOnIdleEnd>
+      <RestartOnIdle>false</RestartOnIdle>
+    </IdleSettings>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <Hidden>false</Hidden>
+    <RunOnlyIfIdle>false</RunOnlyIfIdle>
+    <WakeToRun>true</WakeToRun>
+    <ExecutionTimeLimit>PT2H</ExecutionTimeLimit>
+    <Priority>7</Priority>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>C:/Windows/System32/cmd.exe</Command>
+      <Arguments>/c "{xml_escape(cmd)}"</Arguments>
+      <WorkingDirectory>{xml_escape(workdir)}</WorkingDirectory>
+    </Exec>
+  </Actions>
+</Task>
+'''
+
+    @staticmethod
+    def setup_task(time_str: str = DEFAULT_TIME_ARG) -> tuple[bool, str]:
         """Đăng ký lịch chạy hàng ngày vào Windows Task Scheduler."""
-        if not re.match(r"^\d{2}:\d{2}$", time_str):
-            return False, f"Định dạng thời gian không hợp lệ: '{time_str}' (yêu cầu dạng HH:MM, ví dụ 07:00)."
+        times, err = SchedulerManager.parse_run_times(time_str)
+        if err:
+            return False, err
 
         if not os.path.exists(BAT_RUNNER):
             return False, f"Không tìm thấy file runner tại: {BAT_RUNNER}"
 
-        cmd = [
-            "schtasks", "/Create",
-            "/SC", "DAILY",
-            "/TN", TASK_NAME,
-            "/TR", f'"{BAT_RUNNER}"',
-            "/ST", time_str,
-            "/F"
-        ]
+        os.makedirs(os.path.join(BASE_DIR, "data"), exist_ok=True)
+        xml_path = os.path.join(BASE_DIR, "data", "daily_task.xml")
+        xml_body = SchedulerManager.build_task_xml(times)
+        with open(xml_path, "w", encoding="utf-16") as f:
+            f.write(xml_body)
 
+        cmd = ["schtasks", "/Create", "/TN", TASK_NAME, "/XML", xml_path, "/F"]
         try:
             res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
             if res.returncode == 0:
-                msg = f"Đã đăng ký thành công Task '{TASK_NAME}' chạy vào lúc {time_str} hàng ngày."
+                slots = ", ".join(times)
+                msg = (
+                    f"Đã đăng ký Task '{TASK_NAME}' lúc {slots} hàng ngày "
+                    "(cho phép pin, đánh thức máy, bù lịch nếu lỡ giờ)."
+                )
                 return True, msg
-            else:
-                return False, res.stderr or res.stdout
+            return False, res.stderr or res.stdout
         except Exception as e:
             return False, str(e)
 
@@ -119,7 +220,12 @@ def main():
 
     # Lệnh setup
     setup_parser = subparsers.add_parser("setup", help="Đăng ký lịch chạy tự động hàng ngày")
-    setup_parser.add_argument("--time", type=str, default="07:00", help="Giờ chạy hàng ngày (định dạng HH:MM, mặc định: 07:00)")
+    setup_parser.add_argument(
+        "--time",
+        type=str,
+        default=DEFAULT_TIME_ARG,
+        help="Giờ chạy HH:MM hoặc nhiều mốc cách nhau bởi dấu phẩy (mặc định: 10:00,15:00,20:00)",
+    )
 
     # Lệnh remove
     subparsers.add_parser("remove", help="Hủy bỏ lịch chạy tự động")
@@ -142,8 +248,8 @@ def main():
             print(f"📊 Kết quả gần nhất:    {status_info.get('last_result') or 'N/A'}")
         print("=" * 60)
         if not status_info["is_installed"]:
-            print("👉 Để cài đặt lịch chạy tự động lúc 07:00 sáng, gõ:")
-            print("   python scheduler.py setup --time 07:00")
+            print("👉 Để cài đặt lịch 10:00, 15:00, 20:00 hàng ngày, gõ:")
+            print("   python scheduler.py setup")
             print("=" * 60)
 
     elif args.command == "setup":

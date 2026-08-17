@@ -19,8 +19,7 @@ from generate_script import (
     load_processed_ids,
     save_processed_id,
     select_candidate,
-    generate_script_llm,
-    validate_script,
+    generate_script_with_validation,
     save_script,
     CANDIDATES_FILE,
     PROCESSED_FILE,
@@ -38,7 +37,7 @@ from quick_test import (
 LOCK_FILE = ".pipeline.lock"
 DEFAULT_OUTPUT_DIR = os.path.join("output", "pending_review")
 DEFAULT_MUSIC = os.path.join("assets", "music", "track_daily_beetle.mp3")
-DEFAULT_BG = os.path.join("assets", "backgrounds", "gradient", "gradient_orange_pink_animated.mp4")
+DEFAULT_BG = os.path.join("assets", "backgrounds", "gradient", "gradient_orange_pink_still.mp4")
 
 VOICE_CONFIGS = {
     "nam": {"voice": "vi-VN-NamMinhNeural", "rate": "+18%", "pitch": "-5Hz"},
@@ -235,11 +234,20 @@ async def run_pipeline(args):
     print(f"🔗 URL: {candidate.get('url')}")
 
     # 3. Sinh kịch bản AI & Kiểm duyệt (AI Script Engine)
-    if args.skip_llm and os.path.exists(CURRENT_SCRIPT_FILE):
-        print("\n🤖 [Bước 3/6] Bỏ qua gọi Gemini, sử dụng lại kịch bản có sẵn từ current_script.json...")
-        with open(CURRENT_SCRIPT_FILE, "r", encoding="utf-8") as f:
+    script_file = args.script or CURRENT_SCRIPT_FILE
+    if args.skip_llm and os.path.exists(script_file):
+        print(f"\n🤖 [Bước 3/6] Bỏ qua gọi Gemini, sử dụng lại kịch bản có sẵn từ {script_file}...")
+        with open(script_file, "r", encoding="utf-8") as f:
             script_data = json.load(f)
             candidate["id"] = script_data.get("candidate_id", candidate["id"])
+        if "word_count" not in script_data:
+            wc = len(script_data.get("full_script", "").split())
+            script_data["word_count"] = wc
+            script_data["estimated_duration_sec"] = round(wc / 4.0, 1)
+        script_data.setdefault("published_at", candidate.get("published_at", ""))
+        script_data.setdefault("source_name", candidate.get("source", ""))
+        from generate_script import normalize_post_meta
+        normalize_post_meta(script_data, candidate)
     else:
         print("\n🤖 [Bước 3/6] Đang gọi Gemini AI sinh kịch bản TikTok chuẩn an toàn...")
         api_key = os.getenv("GEMINI_API_KEY")
@@ -248,10 +256,15 @@ async def run_pipeline(args):
             print("❌ Lỗi: Chưa cấu hình GEMINI_API_KEY trong file .env!")
             sys.exit(1)
 
-        script_result = generate_script_llm(candidate, model_name, api_key, max_retries=2)
-        is_valid, reason = validate_script(script_result, candidate)
-        if not is_valid:
-            print(f"❌ Kịch bản AI không đạt chuẩn chất lượng: {reason}")
+        try:
+            script_result = generate_script_with_validation(
+                candidate, model_name, api_key, api_max_retries=2, validation_max_retries=2
+            )
+        except RuntimeError as e:
+            print(f"❌ Dừng job do lỗi API: {e}")
+            sys.exit(1)
+        except ValueError as e:
+            print(f"❌ {e}")
             sys.exit(1)
 
         # Đóng gói metadata kịch bản
@@ -262,13 +275,16 @@ async def run_pipeline(args):
             "source_summary": candidate["summary"],
             "source_url": candidate["url"],
             "source_name": candidate["source"],
+            "published_at": candidate.get("published_at", ""),
             "hook": script_result["hook"],
             "body": script_result["body"],
             "ending": script_result["ending"],
             "full_script": script_result["full_script"],
+            "post_caption": script_result.get("post_caption", ""),
+            "hashtags": script_result.get("hashtags", []),
             "scenes": script_result.get("scenes", []),
             "word_count": len(script_result["full_script"].split()),
-            "estimated_duration_sec": round(len(script_result["full_script"].split()) / 3.0, 1),
+            "estimated_duration_sec": round(len(script_result["full_script"].split()) / 4.0, 1),
             "needs_review": True,
             "created_at": now_iso
         }
@@ -276,6 +292,23 @@ async def run_pipeline(args):
     print("✅ Kịch bản AI hợp lệ:")
     print(f"   💡 Hook:   {script_data['hook']}")
     print(f"   📊 Số từ:  {script_data['word_count']} từ (~{script_data['estimated_duration_sec']}s)")
+    if script_data.get("post_caption"):
+        print(f"   📣 Caption: {script_data['post_caption']}")
+
+    # 3b. Gemini Layout Director — gợi ý layout + text hiển thị (không đổi lời nói)
+    if not args.skip_layout_director and script_data.get("scenes"):
+        api_key = os.getenv("GEMINI_API_KEY")
+        model_name = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+        if api_key:
+            from layout_director import apply_layout_direction, direct_layout_with_gemini
+            try:
+                print("\n🎬 [Bước 3b/6] Gemini Layout Director (layout + card text)...")
+                direction = direct_layout_with_gemini(script_data, model_name, api_key)
+                script_data = apply_layout_direction(script_data, direction)
+            except Exception as e:
+                print(f"⚠️ Layout Director lỗi — fallback routing code: {e}")
+        else:
+            print("⚠️ Bỏ qua Layout Director (thiếu GEMINI_API_KEY)")
 
     # Chế độ Dry-Run (chỉ sinh script, không render, không ghi processed.json)
     if args.dry_run:
@@ -320,15 +353,17 @@ async def run_pipeline(args):
         segments = generate_segments(voice_mp3_path, original_script=script_clean_text, model_size="base")
         
         from visual_composer import generate_visual_storyboard, build_composed_ass, render_storyboard_video
+        from visual_composer import CHANNEL_DISPLAY_NAME, CHANNEL_HANDLE, format_article_stamp
         from asset_manager import resolve_storyboard_assets
 
         audio_dur = get_duration(audio_mixed_path)
+        article_stamp = format_article_stamp(script_data.get("published_at", ""), script_data.get("source_name", ""))
         storyboard = generate_visual_storyboard(
             script_data=script_data,
             word_segments=segments,
             duration=audio_dur,
-            channel_handle="@GiaoDuc24h",
-            category_title="🔴 BẢN TIN GIÁO DỤC"
+            channel_handle=CHANNEL_HANDLE,
+            category_title=CHANNEL_DISPLAY_NAME,
         )
 
         # Tìm và ánh xạ hình ảnh minh họa từ cache / bài báo
@@ -351,7 +386,13 @@ async def run_pipeline(args):
         # 7. Render Video & Kiểm định Chất lượng (Video Engine & Validation)
         print("\n🎥 [Bước 6/6] Đang render video hoàn chỉnh (Background + Image Overlays + Subtitles)...")
         bg_video = args.bg if args.bg and os.path.exists(args.bg) else DEFAULT_BG
-        render_storyboard_video(audio_mixed_path, subtitle_ass_path, bg_video, video_mp4_path, storyboard=storyboard, timeout_sec=180)
+        render_storyboard_video(
+            audio_mixed_path, subtitle_ass_path, bg_video, video_mp4_path,
+            storyboard=storyboard, timeout_sec=180,
+            category_title=CHANNEL_DISPLAY_NAME,
+            channel_handle=CHANNEL_HANDLE,
+            article_stamp=article_stamp,
+        )
 
         # 8. Nghiệm thu Video Đầu ra (Quality Gate)
         print("\n🔍 Đang kiểm định kỹ thuật video đầu ra (validate_video)...")
@@ -396,6 +437,8 @@ def main():
     parser.add_argument("--force-crawl", action="store_true", help="Bắt buộc cào lại RSS tin tức mới nhất")
     parser.add_argument("--dry-run", action="store_true", help="Chạy thử nghiệm sinh script (không render, không ghi processed.json)")
     parser.add_argument("--skip-llm", action="store_true", help="Bỏ qua sinh script AI, dùng lại file current_script.json để test luồng Visual")
+    parser.add_argument("--skip-layout-director", action="store_true", help="Bỏ qua Gemini Layout Director (chỉ dùng routing code)")
+    parser.add_argument("--script", type=str, default=None, help="Đường dẫn file kịch bản JSON dùng cùng --skip-llm (mặc định: data/current_script.json)")
     parser.add_argument("--candidate-id", type=str, default=None, help="Chỉ định candidate_id cụ thể để xử lý")
     parser.add_argument("--music", type=str, default=DEFAULT_MUSIC, help="Đường dẫn file nhạc nền")
     parser.add_argument("--bg", type=str, default=DEFAULT_BG, help="Đường dẫn video nền")

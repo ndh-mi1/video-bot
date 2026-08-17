@@ -532,6 +532,7 @@ pending_review
 Không upload. Done khi chạy ổn định vài ngày.
 Milestone 8 — Multi-source
 Chỉ sau khi source đầu tiên ổn: news, github, weird.
+**OVERRIDE 2026-08-17:** User chỉ vận hành kênh giáo dục. Milestone 8 bị bỏ; không implement GitHub/weird.
 Milestone 9 — Analytics
 Tạo CSV:
 video_id, category, topic, hook, duration, views, likes, comments, shares, retention

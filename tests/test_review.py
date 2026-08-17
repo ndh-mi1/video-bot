@@ -4,7 +4,7 @@ import json
 import tempfile
 import shutil
 from unittest.mock import patch
-from review_server import ReviewManager
+from review_server import ReviewManager, extract_pipeline_error
 
 class TestReviewManager(unittest.TestCase):
 
@@ -121,6 +121,14 @@ class TestReviewManager(unittest.TestCase):
         """Kiểm tra duyệt item không tồn tại trả về False."""
         success, msg = ReviewManager.approve_item("non_existent_id")
         self.assertFalse(success)
+
+    def test_extract_pipeline_error_ignores_afc_warning(self):
+        stderr = (
+            "Direct use of automatic function calling (AFC) in Models.generate_content is not recommended. "
+            "Instead, we recommend to use AFC in Chat.send_message.\n"
+        )
+        stdout = "❌ Dừng job do lỗi API: quota exceeded\n"
+        self.assertIn("quota exceeded", extract_pipeline_error(stdout, stderr))
 
 if __name__ == "__main__":
     unittest.main()

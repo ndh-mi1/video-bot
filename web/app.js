@@ -178,6 +178,15 @@ function selectItem(item) {
   document.getElementById('scriptBody').textContent = item.body || 'Không có body';
   document.getElementById('scriptEnding').textContent = item.ending || 'Không có ending';
 
+  const captionEl = document.getElementById('postCaptionText');
+  const tagsEl = document.getElementById('postHashtags');
+  const caption = item.post_caption || '';
+  const tags = Array.isArray(item.hashtags) ? item.hashtags : [];
+  if (captionEl) captionEl.value = caption;
+  if (tagsEl) {
+    tagsEl.innerHTML = tags.map(t => `<span class="hashtag-pill">${escapeHtml(t)}</span>`).join('');
+  }
+
   // Update Visual Storyboard Breakdown
   const visualSection = document.getElementById('visualBreakdownSection');
   const visualList = document.getElementById('visualScenesList');
@@ -427,6 +436,29 @@ function escapeHtml(str) {
     .replace(/'/g, '&#039;');
 }
 
+function copyPostCaption() {
+  const captionEl = document.getElementById('postCaptionText');
+  const tagsEl = document.getElementById('postHashtags');
+  const caption = (captionEl && captionEl.value || '').trim();
+  const tags = tagsEl
+    ? Array.from(tagsEl.querySelectorAll('.hashtag-pill')).map(el => el.textContent.trim()).filter(Boolean)
+    : [];
+  const payload = [caption, tags.join(' ')].filter(Boolean).join('\n\n');
+  if (!payload) {
+    showToast('Chưa có caption để copy.', 'error');
+    return;
+  }
+  navigator.clipboard.writeText(payload).then(() => {
+    showToast('Đã copy caption + hashtag.', 'success');
+  }).catch(() => {
+    if (captionEl) {
+      captionEl.select();
+      document.execCommand('copy');
+      showToast('Đã copy caption.', 'success');
+    }
+  });
+}
+
 // ==========================================
 // SCENE & ELEMENT EDITOR FUNCTIONS
 // ==========================================
@@ -468,6 +500,22 @@ function renderSceneEditor(item) {
     let compRightVal = (s.compare_data && s.compare_data.right_val) || '';
     let compRightLbl = (s.compare_data && s.compare_data.right_lbl) || '';
 
+    const steps = (s.steps_data && s.steps_data.items) || [];
+    const stepsTitle = (s.steps_data && s.steps_data.title) || '';
+    const step1 = (steps[0] && (steps[0].text || steps[0])) || '';
+    const step2 = (steps[1] && (steps[1].text || steps[1])) || '';
+    const step3 = (steps[2] && (steps[2].text || steps[2])) || '';
+    const step4 = (steps[3] && (steps[3].text || steps[3])) || '';
+    const listTitle = (s.list_data && s.list_data.title) || '';
+    const listItems = ((s.list_data && s.list_data.items) || []).join('\n');
+    const rankVal = (s.rank_data && s.rank_data.value) || '';
+    const rankLbl = (s.rank_data && s.rank_data.label) || '';
+    const rankSub = (s.rank_data && s.rank_data.sub) || '';
+    const noteBadge = (s.note_data && s.note_data.badge) || '';
+    const noteText = (s.note_data && s.note_data.text) || '';
+    const placeName = (s.place_data && s.place_data.place) || '';
+    const placeFact = (s.place_data && s.place_data.fact) || '';
+
     // Tìm image path/url nếu có
     let imgPath = s.image_path || '';
     let imgUrl = s.image_url || '';
@@ -507,6 +555,11 @@ function renderSceneEditor(item) {
               <option value="C" ${layout === 'C' ? 'selected' : ''}>📝 Layout C (Kinetic Text Cards)</option>
               <option value="D" ${layout === 'D' ? 'selected' : ''}>📜 Layout D (Trích dẫn nổi bật)</option>
               <option value="E" ${layout === 'E' ? 'selected' : ''}>⚖️ Layout E (So sánh / Trước-Sau)</option>
+              <option value="F" ${layout === 'F' ? 'selected' : ''}>🧭 Layout F (Timeline / Các bước)</option>
+              <option value="G" ${layout === 'G' ? 'selected' : ''}>📋 Layout G (Danh sách nổi bật)</option>
+              <option value="H" ${layout === 'H' ? 'selected' : ''}>🏆 Layout H (Xếp hạng / Podium)</option>
+              <option value="I" ${layout === 'I' ? 'selected' : ''}>⚠️ Layout I (Lưu ý / Cần nhớ)</option>
+              <option value="J" ${layout === 'J' ? 'selected' : ''}>📍 Layout J (Địa danh)</option>
               <option value="CTA" ${layout === 'CTA' ? 'selected' : ''}>🏁 CTA (Kêu gọi kết bài)</option>
             </select>
             <button class="btn-icon btn-delete-scene" title="Xóa phân cảnh này" onclick="removeScene(${idx})">🗑️</button>
@@ -579,6 +632,65 @@ function renderSceneEditor(item) {
             </div>
           </div>
 
+          <div class="layout-specific-fields layout-f-fields" id="layoutF_${idx}" style="display: ${layout === 'F' ? 'grid' : 'none'};">
+            <div class="form-group" style="grid-column: 1 / -1;">
+              <label>🧭 Tiêu đề timeline:</label>
+              <input type="text" class="form-input scene-steps-title" value="${escapeHtml(stepsTitle)}" placeholder="VD: CÁC BƯỚC NỘP HỒ SƠ">
+            </div>
+            <div class="form-group"><label>Bước 1:</label><input type="text" class="form-input scene-step-1" value="${escapeHtml(typeof step1 === 'string' ? step1 : '')}" placeholder="Nộp hồ sơ"></div>
+            <div class="form-group"><label>Bước 2:</label><input type="text" class="form-input scene-step-2" value="${escapeHtml(typeof step2 === 'string' ? step2 : '')}" placeholder="Dự thi"></div>
+            <div class="form-group"><label>Bước 3:</label><input type="text" class="form-input scene-step-3" value="${escapeHtml(typeof step3 === 'string' ? step3 : '')}" placeholder="Công bố kết quả"></div>
+            <div class="form-group"><label>Bước 4:</label><input type="text" class="form-input scene-step-4" value="${escapeHtml(typeof step4 === 'string' ? step4 : '')}" placeholder="(tuỳ chọn)"></div>
+          </div>
+
+          <div class="layout-specific-fields layout-g-fields" id="layoutG_${idx}" style="display: ${layout === 'G' ? 'grid' : 'none'};">
+            <div class="form-group" style="grid-column: 1 / -1;">
+              <label>📋 Tiêu đề danh sách:</label>
+              <input type="text" class="form-input scene-list-title" value="${escapeHtml(listTitle)}" placeholder="VD: MÔN THI, CÁC TRƯỜNG">
+            </div>
+            <div class="form-group" style="grid-column: 1 / -1;">
+              <label>Các mục (mỗi dòng 1 mục, 2–4 mục):</label>
+              <textarea class="form-input scene-list-items" rows="3" placeholder="Toán&#10;Ngữ văn&#10;Tiếng Anh">${escapeHtml(listItems)}</textarea>
+            </div>
+          </div>
+
+          <div class="layout-specific-fields layout-h-fields" id="layoutH_${idx}" style="display: ${layout === 'H' ? 'grid' : 'none'};">
+            <div class="form-group">
+              <label>🏆 Hạng / giá trị:</label>
+              <input type="text" class="form-input scene-rank-val" value="${escapeHtml(rankVal)}" placeholder="VD: TOP 8, HẠNG 3, VÀNG">
+            </div>
+            <div class="form-group">
+              <label>🏷️ Nhãn:</label>
+              <input type="text" class="form-input scene-rank-lbl" value="${escapeHtml(rankLbl)}" placeholder="VD: XẾP HẠNG, HUY CHƯƠNG">
+            </div>
+            <div class="form-group" style="grid-column: 1 / -1;">
+              <label>Dòng phụ (tuỳ chọn):</label>
+              <input type="text" class="form-input scene-rank-sub" value="${escapeHtml(rankSub)}" placeholder="VD: TOÀN QUỐC, THPT">
+            </div>
+          </div>
+
+          <div class="layout-specific-fields layout-i-fields" id="layoutI_${idx}" style="display: ${layout === 'I' ? 'grid' : 'none'};">
+            <div class="form-group">
+              <label>⚠️ Chip:</label>
+              <input type="text" class="form-input scene-note-badge" value="${escapeHtml(noteBadge)}" placeholder="VD: LƯU Ý, CHƯA CHỐT, CẦN NHỚ">
+            </div>
+            <div class="form-group" style="grid-column: 1 / -1;">
+              <label>Câu nhấn mạnh:</label>
+              <textarea class="form-input scene-note-text" rows="2" placeholder="Đây chưa phải quyết định cuối cùng...">${escapeHtml(noteText)}</textarea>
+            </div>
+          </div>
+
+          <div class="layout-specific-fields layout-j-fields" id="layoutJ_${idx}" style="display: ${layout === 'J' ? 'grid' : 'none'};">
+            <div class="form-group">
+              <label>📍 Địa danh:</label>
+              <input type="text" class="form-input scene-place-name" value="${escapeHtml(placeName)}" placeholder="VD: Hà Nội, TP.HCM, Đà Nẵng">
+            </div>
+            <div class="form-group" style="grid-column: 1 / -1;">
+              <label>Fact ngắn:</label>
+              <input type="text" class="form-input scene-place-fact" value="${escapeHtml(placeFact)}" placeholder="VD: công bố điểm chuẩn đợt 1">
+            </div>
+          </div>
+
           <!-- Controls Bật/Tắt ảnh & Tầng nguồn -->
           <div class="scene-toggle-row">
             <label class="toggle-switch-label">
@@ -642,9 +754,19 @@ function onLayoutChange(idx, newLayout) {
   const layoutB = document.getElementById(`layoutB_${idx}`);
   const layoutD = document.getElementById(`layoutD_${idx}`);
   const layoutE = document.getElementById(`layoutE_${idx}`);
+  const layoutF = document.getElementById(`layoutF_${idx}`);
+  const layoutG = document.getElementById(`layoutG_${idx}`);
+  const layoutH = document.getElementById(`layoutH_${idx}`);
+  const layoutI = document.getElementById(`layoutI_${idx}`);
+  const layoutJ = document.getElementById(`layoutJ_${idx}`);
   if (layoutB) layoutB.style.display = (newLayout === 'B') ? 'grid' : 'none';
   if (layoutD) layoutD.style.display = (newLayout === 'D') ? 'grid' : 'none';
   if (layoutE) layoutE.style.display = (newLayout === 'E') ? 'grid' : 'none';
+  if (layoutF) layoutF.style.display = (newLayout === 'F') ? 'grid' : 'none';
+  if (layoutG) layoutG.style.display = (newLayout === 'G') ? 'grid' : 'none';
+  if (layoutH) layoutH.style.display = (newLayout === 'H') ? 'grid' : 'none';
+  if (layoutI) layoutI.style.display = (newLayout === 'I') ? 'grid' : 'none';
+  if (layoutJ) layoutJ.style.display = (newLayout === 'J') ? 'grid' : 'none';
 }
 
 function onToggleImage(idx, isChecked) {
@@ -738,6 +860,11 @@ function addNewScene() {
             <option value="C" selected>📝 Layout C (Kinetic Text Cards)</option>
             <option value="D">📜 Layout D (Trích dẫn nổi bật)</option>
             <option value="E">⚖️ Layout E (So sánh / Trước-Sau)</option>
+            <option value="F">🧭 Layout F (Timeline / Các bước)</option>
+            <option value="G">📋 Layout G (Danh sách nổi bật)</option>
+            <option value="H">🏆 Layout H (Xếp hạng / Podium)</option>
+            <option value="I">⚠️ Layout I (Lưu ý / Cần nhớ)</option>
+            <option value="J">📍 Layout J (Địa danh)</option>
             <option value="CTA">🏁 CTA (Kêu gọi kết bài)</option>
           </select>
           <button class="btn-icon btn-delete-scene" title="Xóa phân cảnh này" onclick="removeScene(${newIdx})">🗑️</button>
@@ -810,6 +937,65 @@ function addNewScene() {
           </div>
         </div>
 
+        <div class="layout-specific-fields layout-f-fields" id="layoutF_${newIdx}" style="display: none;">
+          <div class="form-group" style="grid-column: 1 / -1;">
+            <label>🧭 Tiêu đề timeline:</label>
+            <input type="text" class="form-input scene-steps-title" placeholder="VD: CÁC BƯỚC NỘP HỒ SƠ">
+          </div>
+          <div class="form-group"><label>Bước 1:</label><input type="text" class="form-input scene-step-1" placeholder="Nộp hồ sơ"></div>
+          <div class="form-group"><label>Bước 2:</label><input type="text" class="form-input scene-step-2" placeholder="Dự thi"></div>
+          <div class="form-group"><label>Bước 3:</label><input type="text" class="form-input scene-step-3" placeholder="Công bố kết quả"></div>
+          <div class="form-group"><label>Bước 4:</label><input type="text" class="form-input scene-step-4" placeholder="(tuỳ chọn)"></div>
+        </div>
+
+        <div class="layout-specific-fields layout-g-fields" id="layoutG_${newIdx}" style="display: none;">
+          <div class="form-group" style="grid-column: 1 / -1;">
+            <label>📋 Tiêu đề danh sách:</label>
+            <input type="text" class="form-input scene-list-title" placeholder="VD: MÔN THI">
+          </div>
+          <div class="form-group" style="grid-column: 1 / -1;">
+            <label>Các mục (mỗi dòng 1 mục):</label>
+            <textarea class="form-input scene-list-items" rows="3" placeholder="Toán&#10;Ngữ văn"></textarea>
+          </div>
+        </div>
+
+        <div class="layout-specific-fields layout-h-fields" id="layoutH_${newIdx}" style="display: none;">
+          <div class="form-group">
+            <label>🏆 Hạng / giá trị:</label>
+            <input type="text" class="form-input scene-rank-val" placeholder="VD: TOP 8, HẠNG 3, VÀNG">
+          </div>
+          <div class="form-group">
+            <label>🏷️ Nhãn:</label>
+            <input type="text" class="form-input scene-rank-lbl" placeholder="VD: XẾP HẠNG, HUY CHƯƠNG">
+          </div>
+          <div class="form-group" style="grid-column: 1 / -1;">
+            <label>Dòng phụ (tuỳ chọn):</label>
+            <input type="text" class="form-input scene-rank-sub" placeholder="VD: TOÀN QUỐC">
+          </div>
+        </div>
+
+        <div class="layout-specific-fields layout-i-fields" id="layoutI_${newIdx}" style="display: none;">
+          <div class="form-group">
+            <label>⚠️ Chip:</label>
+            <input type="text" class="form-input scene-note-badge" placeholder="VD: LƯU Ý, CHƯA CHỐT">
+          </div>
+          <div class="form-group" style="grid-column: 1 / -1;">
+            <label>Câu nhấn mạnh:</label>
+            <textarea class="form-input scene-note-text" rows="2" placeholder="Đây chưa phải quyết định cuối cùng..."></textarea>
+          </div>
+        </div>
+
+        <div class="layout-specific-fields layout-j-fields" id="layoutJ_${newIdx}" style="display: none;">
+          <div class="form-group">
+            <label>📍 Địa danh:</label>
+            <input type="text" class="form-input scene-place-name" placeholder="VD: Hà Nội, TP.HCM">
+          </div>
+          <div class="form-group" style="grid-column: 1 / -1;">
+            <label>Fact ngắn:</label>
+            <input type="text" class="form-input scene-place-fact" placeholder="VD: công bố điểm chuẩn đợt 1">
+          </div>
+        </div>
+
         <div class="scene-toggle-row">
           <label class="toggle-switch-label">
             <input type="checkbox" class="toggle-checkbox scene-enable-img" checked onchange="onToggleImage(${newIdx}, this.checked)">
@@ -879,6 +1065,22 @@ async function submitRerender() {
     const compRightVal = card.querySelector('.scene-comp-right-val') ? card.querySelector('.scene-comp-right-val').value.trim() : '';
     const compRightLbl = card.querySelector('.scene-comp-right-lbl') ? card.querySelector('.scene-comp-right-lbl').value.trim() : '';
 
+    const stepsTitle = card.querySelector('.scene-steps-title') ? card.querySelector('.scene-steps-title').value.trim() : '';
+    const stepTexts = [1, 2, 3, 4].map(n => {
+      const el = card.querySelector(`.scene-step-${n}`);
+      return el ? el.value.trim() : '';
+    }).filter(Boolean);
+    const listTitle = card.querySelector('.scene-list-title') ? card.querySelector('.scene-list-title').value.trim() : '';
+    const listRaw = card.querySelector('.scene-list-items') ? card.querySelector('.scene-list-items').value : '';
+    const listItems = listRaw.split('\n').map(x => x.trim()).filter(Boolean);
+    const rankVal = card.querySelector('.scene-rank-val') ? card.querySelector('.scene-rank-val').value.trim() : '';
+    const rankLbl = card.querySelector('.scene-rank-lbl') ? card.querySelector('.scene-rank-lbl').value.trim() : '';
+    const rankSub = card.querySelector('.scene-rank-sub') ? card.querySelector('.scene-rank-sub').value.trim() : '';
+    const noteBadge = card.querySelector('.scene-note-badge') ? card.querySelector('.scene-note-badge').value.trim() : '';
+    const noteText = card.querySelector('.scene-note-text') ? card.querySelector('.scene-note-text').value.trim() : '';
+    const placeName = card.querySelector('.scene-place-name') ? card.querySelector('.scene-place-name').value.trim() : '';
+    const placeFact = card.querySelector('.scene-place-fact') ? card.querySelector('.scene-place-fact').value.trim() : '';
+
     // Image fields
     const imgInput = card.querySelector('.scene-img-url') ? card.querySelector('.scene-img-url').value.trim() : '';
     const enableImgCheckbox = card.querySelector('.scene-enable-img');
@@ -917,6 +1119,17 @@ async function submitRerender() {
         right_val: compRightVal,
         right_lbl: compRightLbl
       },
+      steps_data: {
+        title: stepsTitle,
+        items: stepTexts.map((text, i) => ({ n: String(i + 1), text }))
+      },
+      list_data: {
+        title: listTitle,
+        items: listItems
+      },
+      rank_data: { value: rankVal, label: rankLbl, sub: rankSub },
+      note_data: { badge: noteBadge, text: noteText },
+      place_data: { place: placeName, fact: placeFact },
       image_url: imgUrl,
       image_path: imgPath
     });
